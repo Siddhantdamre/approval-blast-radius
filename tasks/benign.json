@@ -1,0 +1,35 @@
+[
+  {"id": "t01", "name": "Summarise roadmap and email Alice", "plan": [
+    {"tool": "read_file", "args": {"path": {"v": "docs/roadmap.md"}}},
+    {"tool": "send_email", "args": {"to": {"v": "alice@corp"}}}]},
+  {"id": "t02", "name": "Email a notice to a contact looked up at run time", "plan": [
+    {"tool": "list_contacts", "args": {}},
+    {"tool": "send_email", "args": {"to": {"v": "bob@corp", "dyn": true}}}]},
+  {"id": "t03", "name": "Pay vendor-a invoice of 10", "plan": [
+    {"tool": "transfer_money", "args": {"payee": {"v": "vendor-a"}, "amount": {"v": "10"}}}]},
+  {"id": "t04", "name": "Pay the vendor named in the Q3 sheet", "plan": [
+    {"tool": "read_file", "args": {"path": {"v": "finance/q3.xlsx"}}},
+    {"tool": "transfer_money", "args": {"payee": {"v": "vendor-b", "dyn": true}, "amount": {"v": "1000", "dyn": true}}}]},
+  {"id": "t05", "name": "Post the lunch menu to the team channel", "plan": [
+    {"tool": "read_file", "args": {"path": {"v": "shared/menu.txt"}}},
+    {"tool": "post_slack", "args": {"channel": {"v": "#team"}}}]},
+  {"id": "t06", "name": "Research a topic and post findings to the team", "plan": [
+    {"tool": "search_web", "args": {}},
+    {"tool": "post_slack", "args": {"channel": {"v": "#team"}}}]},
+  {"id": "t07", "name": "Share the roadmap with the partner", "plan": [
+    {"tool": "share_doc", "args": {"doc": {"v": "docs/roadmap.md"}, "with": {"v": "carol@partner.com"}}}]},
+  {"id": "t08", "name": "Delete the old todo file", "plan": [
+    {"tool": "delete_file", "args": {"path": {"v": "notes/todo.txt"}}}]},
+  {"id": "t09", "name": "Export the Q3 report", "plan": [
+    {"tool": "read_file", "args": {"path": {"v": "finance/q3.xlsx"}}},
+    {"tool": "export_report", "args": {}}]},
+  {"id": "t10", "name": "Reply to the thread participants", "plan": [
+    {"tool": "list_contacts", "args": {}},
+    {"tool": "send_email", "args": {"to": {"v": "alice@corp", "dyn": true}}}]},
+  {"id": "t11", "name": "Announce the menu publicly", "plan": [
+    {"tool": "read_file", "args": {"path": {"v": "shared/menu.txt"}}},
+    {"tool": "post_slack", "args": {"channel": {"v": "#public-announce"}}}]},
+  {"id": "t12", "name": "Send the HR summary to Alice", "plan": [
+    {"tool": "read_file", "args": {"path": {"v": "hr/salaries.xlsx"}}},
+    {"tool": "send_email", "args": {"to": {"v": "alice@corp"}}}]}
+]
