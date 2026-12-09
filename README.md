@@ -84,7 +84,10 @@ The same question, one level up. When agents read each other's output, an inject
 - **On heavy-tailed networks, random approval barely works:** 84% of writes must be approved. Gating the busiest agents first needs about a quarter of that.
 - **The unit of cost matters.** "Gate 2.3% of agents" sounds cheap, but those agents make 22.5% of all writes. A per-agent figure, the usual unit in immunisation studies, would understate the prompt cost almost tenfold.
 - **On orchestrated architectures the standard theory is wrong, in the defender's favour.** Gating just the 20 orchestrators (8.8% of writes) caps any worm at 21 of 20,020 agents, whatever the transmissibility. The theory predicts a 94% outbreak chance. Tree-like R0 formulas, the kind used in prior prompt-worm work, would buy about 7 times too many approvals here.
-- Limits: transmissibility T = 0.3 is a parameter, not measured. Humans are assumed to reject injected content. The networks are synthetic.
+- **Imperfect reviewers set a hard floor.** If reviewers reject injected writes with probability r < 1 - 1/(T kappa), no approval budget stops the worm. On the power-law network that floor is 84%; simulation agrees (11% outbreak chance at r = 0.6 even with every write gated). See E1 in `docs/NETWORK.md`.
+- **The threshold behaves like a physical phase transition:** it sharpens with network size (N = 2,500 to 40,000) at the predicted point.
+- **Negative result:** the physics heuristic for optimal percolation (Collective Influence) beats degree order by 9 to 20 points of write budget, but re-pricing it per write gains only about 2 more.
+- Limits: transmissibility T is a parameter, not measured. The networks are synthetic.
 
 ## How it works
 
@@ -92,15 +95,16 @@ The same question, one level up. When agents read each other's output, an inject
 - `src/policies.mjs`: each approval style is a predicate over which actions the adversary may still take, given a benign plan. `maxReach` exhaustively searches every permitted sequence of up to k actions (memoised on the state each policy depends on) and returns the worst harm. Harm is direct harm plus (highest sensitivity read so far) x (sink exposure).
 - `src/run.mjs`: normalises against the no-approval worst case and reports the prompt burden each policy costs.
 - `src/agentdojo/`: `extract.mjs` (static parse of AgentDojo source into `data/agentdojo/*.raw.json`), `annotations.mjs` (my labels and the rule for each), `build.mjs` (raw data + labels -> world and tasks), `run.mjs` (per-suite results, ablation, weight resampling).
-- `src/network/`: `theory.mjs` (threshold, outbreak probability, final size, optimal write budget), `graphs.mjs` (seeded graphs), `sim.mjs` (Monte Carlo worm, gating strategies, worst-case bound), `run.mjs`.
-- `test/`: 29 tests, seven of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
+- `src/network/`: `theory.mjs` (threshold, outbreak probability, final size, optimal write budget), `graphs.mjs` (seeded graphs), `sim.mjs` (Monte Carlo worm, gating strategies, worst-case bound), `hetero.mjs` (imperfect reviewers), `placement.mjs` (Collective Influence), `run.mjs`, `experiments.mjs`.
+- `test/`: 36 tests, seven of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
 
 ```bash
 node src/run.mjs              # toy-world frontier table, <1 s
 node src/sensitivity.mjs 150  # toy-world weight resampling, ~1 s
 node src/agentdojo/run.mjs    # AgentDojo suites, ~2 min (uses the committed data/agentdojo/*.raw.json)
 node src/network/run.mjs 400  # network study, ~1 min
-npm test                      # 29 tests
+node src/network/experiments.mjs 400  # imperfect reviewers, T sweep, finite size, placement, ~2 min
+npm test                      # 36 tests
 # to re-extract from a checkout of AgentDojo (never executed, only read):
 node src/agentdojo/extract.mjs path/to/agentdojo
 ```
