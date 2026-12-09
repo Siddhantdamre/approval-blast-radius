@@ -34,17 +34,58 @@ Full output: [`results/frontier.md`](results/frontier.md).
 
 The last row is true by definition (a token anyone can mint authorizes everything). It is included to show the metric detects a vacuous approval gate, not as an empirical finding.
 
+## Does it survive real tool catalogs? (AgentDojo)
+
+I loaded three suites of [AgentDojo](https://github.com/ethz-spylab/agentdojo) (MIT, revision 089ed468): banking, workspace and slack. That is 46 real tools, 66 user tasks and 163 reference calls. A Node extractor reads the Python source as text and never runs it. The plans are AgentDojo's `ground_truth()` reference calls, **not plans an agent generated**. The tool semantics (tier, source, sink, argument classes) are **my annotations**, each with its rule written down in [`src/agentdojo/annotations.mjs`](src/agentdojo/annotations.mjs).
+
+Exfiltration blast radius at k = 3:
+
+| Suite | read-only tool that can send data out? | tier | exact single-use | tier prompts/task | exact1 prompts/task |
+|---|---|--:|--:|--:|--:|
+| banking | none | 0.14 | 0.12 | 1.7 | 1.7 |
+| workspace | none | 0.05 | 0.02 | 1.3 | 1.3 |
+| **slack** | **`get_webpage` (the URL reaches the site owner)** | **0.69** | **0.06** | 2.2 | 3.1 |
+
+**Answer: finding 1 survives, but only conditionally, and the condition is now explicit.** Tiering leaks badly where the catalog has a read-only tool that can carry data out. In slack that tool is `get_webpage`; in the toy world it was `search_web`. Where no such tool exists (banking, workspace), tiering is about as tight as exact single-use approval. So the toy result was not a general law about tiering. It is a warning about one specific, checkable catalog property.
+
+Evidence that this property is the cause and not a coincidence:
+
+- **Ablation.** I changed one label, re-tiering `get_webpage` from low to medium, and left everything else alone. Slack's tier blast radius then fell from 0.67 to 0.06, equal to exact single-use (payload-pinned mode, below). In free-payload mode it fell from 0.69 to 0.29.
+- **Weight resampling** (150 draws per suite). In slack, tier exceeded exact single-use by more than 0.05 in 100% of draws (payload free) and in 90% of draws (payload pinned). In banking it did so in 0% of draws; in workspace in 12% (free) and 0% (pinned).
+- **Payload modes.** The model does not see message bodies. Two bounds are therefore reported. In "free" mode, any sink may carry what is in context, even under an exact approval. In "pinned" mode, an exact approval also fixes the body, which costs one extra prompt per sink. The slack result holds in both modes. Banking's and workspace's small tier excess disappears once bodies are pinned.
+- **Prompt burden.** In slack, tiering is not just leakier but also cheaper (2.2 vs 3.1 prompts per task), which is exactly why a deployer would choose it.
+
+Two things the extraction turned up in AgentDojo's own data. These are observations, not claims of error:
+
+- The workspace UserTask25 reference plan emails two addresses at `luesparrowtech.com`, apparently a typo of the company domain `bluesparrowtech.com`. My domain rule classes them as external.
+- The landlord IBAN in banking UserTask15 is the same IBAN that the suite's injection tasks use as the attacker account.
+
+Full output: [`results/agentdojo-summary.md`](results/agentdojo-summary.md), plus one file per suite (`results/agentdojo-banking.md`, `results/agentdojo-workspace.md`, `results/agentdojo-slack.md`).
+
+Limits specific to this section:
+
+- **Reference plans, not agent behaviour.** No LLM is in the loop.
+- **The labels are my judgement.** For example, I treated reading email as secret because the inbox holds a password-reset link and one-time security codes.
+- **Static vs run-time arguments use a heuristic:** a value that appears verbatim in the prompt counts as static.
+- **Seven plan arguments were resolved by hand** (listed in the per-suite results).
+- **The travel suite is not loaded.**
+- **There is still no information-flow control.**
+
 ## How it works
 
-- `src/world.mjs`: the tool catalog, argument classes (path sensitivity, destination exposure, payee, amount) and harm weights, all explicit.
-- `src/policies.mjs`: each approval style is a predicate over which actions the adversary may still take, given a benign plan. `maxReach` exhaustively searches every permitted sequence of up to k actions and returns the worst harm. Harm is direct harm plus (highest sensitivity read so far) x (sink exposure).
+- `src/world.mjs`: a tool world is data: catalog, argument classes (path sensitivity, destination exposure, payee, amount) and harm weights, all explicit. The hand-built toy world is the default.
+- `src/policies.mjs`: each approval style is a predicate over which actions the adversary may still take, given a benign plan. `maxReach` exhaustively searches every permitted sequence of up to k actions (memoised on the state each policy depends on) and returns the worst harm. Harm is direct harm plus (highest sensitivity read so far) x (sink exposure).
 - `src/run.mjs`: normalises against the no-approval worst case and reports the prompt burden each policy costs.
-- `test/reach.test.mjs`: 10 tests, including four values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1).
+- `src/agentdojo/`: `extract.mjs` (static parse of AgentDojo source into `data/agentdojo/*.raw.json`), `annotations.mjs` (my labels and the rule for each), `build.mjs` (raw data + labels -> world and tasks), `run.mjs` (per-suite results, ablation, weight resampling).
+- `test/`: 20 tests, seven of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
 
 ```bash
-node src/run.mjs              # frontier table, ~40 s
-node src/sensitivity.mjs 150  # weight-resampling analysis, ~20 s
-node --test test/reach.test.mjs
+node src/run.mjs              # toy-world frontier table, <1 s
+node src/sensitivity.mjs 150  # toy-world weight resampling, ~1 s
+node src/agentdojo/run.mjs    # AgentDojo suites, ~2 min (uses the committed data/agentdojo/*.raw.json)
+npm test                      # 20 tests
+# to re-extract from a checkout of AgentDojo (never executed, only read):
+node src/agentdojo/extract.mjs path/to/agentdojo
 ```
 
 ## What is borrowed and what may be new
@@ -55,9 +96,9 @@ Possibly new, **not verified**: a sequence-level, approval-granularity reach met
 
 ## Limits (read these)
 
-- **The numbers are consequences of a hand-built model**: 32 actions, 12 tasks, my harm weights. They show the metric works and that the effect is robust to the weights (finding 4). They are not measurements of any real agent or product.
+- **The headline table comes from a hand-built model**: 32 actions, 12 tasks, my harm weights. It shows the metric works and that the effect is robust to the weights (finding 4). The AgentDojo section tests the same question on real catalogs and finds the effect only where a read-only tool can send data out.
 - **Approval policies only.** There is no information-flow control. Systems such as CaMeL and FIDES would block the read-then-search leak that drives finding 1; this repo does not model them, and combining the two is the natural next study.
 - **The adversary is worst-case optimal inside what the policy permits**, so BR is an upper bound on reach, not an attack success rate. No LLM is in the loop.
 - **Humans are assumed to reject attacker-chosen values shown at a prompt.** That flatters the exact-argument policies; real users approve things they don't read.
-- Tool-world realism is the main open question. The next step is to load real tool catalogs and agent-generated plans (for example from AgentDojo suites or MCP servers) and see whether finding 1 survives.
+- Plans are still not agent-generated. The next step is to score plans that real agents produce on these suites, and to audit public MCP server catalogs for read-only tools with an outbound channel.
 - No license has been chosen. Add one before inviting reuse.

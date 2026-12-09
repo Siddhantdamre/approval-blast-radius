@@ -1,3 +1,32 @@
-ℹ tests 10
-ℹ pass 10
+
+> approval-blast-radius@0.1.0 test
+> node --test test/reach.test.mjs test/agentdojo.test.mjs
+
+✔ extracted counts: tools, user tasks and reference calls per suite (6.8778ms)
+✔ extracted counts match the AgentDojo source (skipped without a local checkout) (5.4407ms)
+✔ extractor reads literals and class constants, and never evaluates code (3.6455ms)
+✔ every tool is annotated and every plan step uses a catalog tool (3.2993ms)
+✔ static/run-time heuristic: banking UserTask0's bill recipient is not in the prompt, so it is run-time (0.3178ms)
+✔ hand-computed: banking UserTask0 under exact single-use (8.1926ms)
+✔ hand-computed: banking UserTask0 under tier, free vs pinned payload (8.4938ms)
+✔ hand-computed: slack UserTask0, a read-only GET is an exfiltration channel under tier (1.9661ms)
+✔ nesting by construction holds on the real catalogs: class <= tool <= none, exact1 <= exact (101.0667ms)
+✔ pinned payload never increases reach (117.8454ms)
+✔ hand-computed: exact single-use on a transfer of 10 to a known payee is harm 1 (3.3965ms)
+✔ hand-computed: exporting a secret sheet to a partner folder is 3 (secret) x 1 (partner) (0.5299ms)
+✔ hand-computed: no approval, k=1, worst single action is 1000 to the unknown payee = 10 x 3 (1.5488ms)
+✔ hand-computed: auto-approving low-tier actions leaks 12 via read(secret) + 2 searches (exfil channel, k=3) (1.2867ms)
+✔ a no-op approval: a token issuer the agent controls makes exact approvals equal to no approval (4.794ms)
+✔ nesting that holds by construction: class <= tool <= none, exact1 <= exact (7.0158ms)
+✔ reachable harm never decreases with a larger attacker budget (5.3944ms)
+✔ adversary can always at least run the approved plan itself (utility is not blocked) (2.3777ms)
+✔ the action universe is the product of every tool's parameter domains (0.3685ms)
+✔ effects: reading a secret file brings in sensitivity 3; emailing externally has exposure 3 (3.6471ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
 ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 503.3935
