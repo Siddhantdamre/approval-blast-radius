@@ -29,7 +29,7 @@ Full output: [`results/frontier.md`](results/frontier.md).
 
 1. **At the same prompt burden (1.3 per task), tiering leaves 68% of the unrestricted exfiltration reach, against 1% for exact single-use approval.** Its direct-harm radius is also 1%, so a per-action risk review passes it. A single combined score (0.16) hides the problem; the channel split exposes it. The mechanism: individually low-tier actions (read any file, call a search tool that sends a query out) compose into an exfiltration path.
 2. **Under tiering, reachable harm grows with the attacker's step budget** (mean 2.5, 8.1, 14.1 at k = 1, 2, 3) while exact single-use stays flat (1.3). Per-action tiers cannot see that growth.
-3. **Replayability matters on its own.** Exact arguments that can be reused have 4x the combined radius of exact single-use (0.04 vs 0.01).
+3. **Replayability matters on its own.** Exact arguments that can be reused reach about 3x the harm of exact single-use (mean 3.8 vs 1.3 at k = 3), because a pinned action can simply be repeated.
 4. **Sensitivity.** The harm weights are my numbers, so [`src/sensitivity.mjs`](src/sensitivity.mjs) resamples them 150 times (k = 2). Tiering's exfiltration BR exceeded exact single-use in 150 of 150 draws: median 0.50 (5th to 95th percentile 0.18 to 1.00) against 0.03 (0.01 to 0.05). Late-bound versus argument-class ordering is *not* stable (late was lower in 19% of draws), so the model does not decide that comparison. See [`results/sensitivity.md`](results/sensitivity.md).
 
 The last row is true by definition (a token anyone can mint authorizes everything). It is included to show the metric detects a vacuous approval gate, not as an empirical finding.
