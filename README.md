@@ -71,19 +71,36 @@ Limits specific to this section:
 - **The travel suite is not loaded.**
 - **There is still no information-flow control.**
 
+## Many agents: where to put the human (network percolation)
+
+The same question, one level up. When agents read each other's output, an injection can spread like a worm. Gating an agent (its writes need approval) stops it from passing the worm on, but each approval is a prompt. I priced gating **per write rather than per agent**, derived the outbreak threshold, outbreak probability and final size with percolation theory, and checked them against Monte Carlo simulation on networks of about 20,000 agents. Derivation and limits: [`docs/NETWORK.md`](docs/NETWORK.md). Full tables: [`results/network.md`](results/network.md).
+
+| network | share of writes to approve, random | busiest agents first | agents that is | theory vs simulation |
+|---|--:|--:|--:|--:|
+| Poisson | 44.2% | 29.7% | 18.3% | within 1.3 pts |
+| power-law (gamma 2.5) | 83.9% | 22.5% | 2.3% | within 0.5 pts |
+| orchestrated teams | 96.6% | 58.8% | 46.6% | off by 25 pts (see below) |
+
+- **On heavy-tailed networks, random approval barely works:** 84% of writes must be approved. Gating the busiest agents first needs about a quarter of that.
+- **The unit of cost matters.** "Gate 2.3% of agents" sounds cheap, but those agents make 22.5% of all writes. A per-agent figure, the usual unit in immunisation studies, would understate the prompt cost almost tenfold.
+- **On orchestrated architectures the standard theory is wrong, in the defender's favour.** Gating just the 20 orchestrators (8.8% of writes) caps any worm at 21 of 20,020 agents, whatever the transmissibility. The theory predicts a 94% outbreak chance. Tree-like R0 formulas, the kind used in prior prompt-worm work, would buy about 7 times too many approvals here.
+- Limits: transmissibility T = 0.3 is a parameter, not measured. Humans are assumed to reject injected content. The networks are synthetic.
+
 ## How it works
 
 - `src/world.mjs`: a tool world is data: catalog, argument classes (path sensitivity, destination exposure, payee, amount) and harm weights, all explicit. The hand-built toy world is the default.
 - `src/policies.mjs`: each approval style is a predicate over which actions the adversary may still take, given a benign plan. `maxReach` exhaustively searches every permitted sequence of up to k actions (memoised on the state each policy depends on) and returns the worst harm. Harm is direct harm plus (highest sensitivity read so far) x (sink exposure).
 - `src/run.mjs`: normalises against the no-approval worst case and reports the prompt burden each policy costs.
 - `src/agentdojo/`: `extract.mjs` (static parse of AgentDojo source into `data/agentdojo/*.raw.json`), `annotations.mjs` (my labels and the rule for each), `build.mjs` (raw data + labels -> world and tasks), `run.mjs` (per-suite results, ablation, weight resampling).
-- `test/`: 20 tests, seven of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
+- `src/network/`: `theory.mjs` (threshold, outbreak probability, final size, optimal write budget), `graphs.mjs` (seeded graphs), `sim.mjs` (Monte Carlo worm, gating strategies, worst-case bound), `run.mjs`.
+- `test/`: 29 tests, seven of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
 
 ```bash
 node src/run.mjs              # toy-world frontier table, <1 s
 node src/sensitivity.mjs 150  # toy-world weight resampling, ~1 s
 node src/agentdojo/run.mjs    # AgentDojo suites, ~2 min (uses the committed data/agentdojo/*.raw.json)
-npm test                      # 20 tests
+node src/network/run.mjs 400  # network study, ~1 min
+npm test                      # 29 tests
 # to re-extract from a checkout of AgentDojo (never executed, only read):
 node src/agentdojo/extract.mjs path/to/agentdojo
 ```
