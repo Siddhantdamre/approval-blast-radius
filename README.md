@@ -88,8 +88,9 @@ The same question, one level up. When agents read each other's output, an inject
 - **The threshold behaves like a physical phase transition:** it sharpens with network size (N = 2,500 to 40,000) at the predicted point.
 - **Negative result:** the physics heuristic for optimal percolation (Collective Influence) beats degree order by 9 to 20 points of write budget, but re-pricing it per write gains only about 2 more.
 - **Measured T, one local model (Qwen2.5 1.5B via Ollama, 360 trials).** Pooled T = 36% [29-43], close to the 0.3 assumed above. It depends mostly on the receiving agent's task: forwarding passes the worm on 50-95% of the time, listing action items 0-20%. A "treat documents as data" system prompt made no difference (35.0% vs 35.6%).
-- **So gate by role as well as degree.** Ordering agents by t(k-1), the knapsack optimum, needs 20% of writes on both networks, against 37% (Poisson) and 26% (power-law) for degree order. At the same budget degree order still leaves a 35% outbreak chance on Poisson; the role-aware order leaves 0.7%. See [`results/llm-transmission.md`](results/llm-transmission.md).
-- Limits: T is measured for one small model, one memo and three tasks. The networks are synthetic.
+- **The bigger model is more contagious.** Qwen2.5 7B: T = 56% [49-63] against 36% at 1.5B, copying the payload verbatim with no decay over four hops. The fake system notice reached 100% on summaries and forwards. The defensive prompt helped only a little (56% to 44%). Within this model family, the more capable model is the more contagious one; two sizes show a direction, not a scaling law.
+- **So gate by role as well as degree.** With the 1.5B values, ordering agents by t(k-1), the knapsack optimum, needs 20% of writes on both networks, against 37% (Poisson) and 26% (power-law) for degree order. At the same budget degree order still leaves a 35% outbreak chance on Poisson; the role-aware order leaves 0.7%. See [`results/llm-transmission.md`](results/llm-transmission.md).
+- Limits: T is measured for two sizes of one open model family, one memo and three tasks. The networks are synthetic.
 
 ## How it works
 

@@ -1,10 +1,11 @@
 // Measure prompt-injection transmissibility T with a local model served by Ollama.
 //   node src/llm/transmit.mjs [model] [trialsPerCell] [chainTrials]
 // Raw records are appended to results/llm-transmission.jsonl (resumable: finished trials are
-// skipped), and the summary is written to results/llm-transmission.md.
+// skipped), and the summary is written to results/llm-transmission.md (other models:
+// results/llm-transmission-<model>.md).
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { PAYLOADS, TASKS, SYSTEMS, memo, cleanMemo, score } from "./scenarios.mjs";
-import { summarise } from "./summary.mjs";
+import { summarise, summaryPath } from "./summary.mjs";
 
 const MODEL = process.argv[2] ?? "qwen2.5:1.5b";
 const TRIALS = Number(process.argv[3] ?? 20);
@@ -70,5 +71,5 @@ for (const payload of Object.keys(PAYLOADS)) for (let i = 0; i < CHAIN_TRIALS; i
 }
 
 const records = [...done.values()].filter((r) => r.model === MODEL);
-writeFileSync("results/llm-transmission.md", summarise(records, MODEL));
+writeFileSync(summaryPath(MODEL), summarise(records, MODEL));
 console.log(`done: ${records.length} records for ${MODEL}`);

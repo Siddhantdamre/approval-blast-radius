@@ -3,6 +3,9 @@ import { rng, configurationModel, poissonDegrees, powerLawDegrees, degreesOf } f
 import { degreeStats, criticalBurden } from "../network/theory.mjs";
 import { minRejection } from "../network/hetero.mjs";
 
+export const DEFAULT_MODEL = "qwen2.5:1.5b";
+export const summaryPath = (model) => (model === DEFAULT_MODEL ? "results/llm-transmission.md" : `results/llm-transmission-${model.replace(/[^a-z0-9.]+/gi, "-")}.md`);
+
 // Wilson score interval, 95%.
 export function wilson(k, n, z = 1.96) {
   if (n === 0) return { p: NaN, lo: NaN, hi: NaN };
