@@ -49,6 +49,22 @@ export function minRejection(deg, T) {
   return Math.max(0, 1 - 1 / (T * kappa));
 }
 
+// Smallest share of writes that must be gated, gating agents in `order`, for R <= 1 (exact
+// per-agent configuration-model theory; whole agents, so it overshoots the LP by < one agent).
+export function criticalShare(adj, t, order) {
+  const deg = adj.map((l) => l.length);
+  const total = deg.reduce((a, b) => a + b, 0);
+  const sumK = total;
+  let Rcur = deg.reduce((a, k, i) => a + k * t[i] * (k - 1), 0) / sumK;
+  let used = 0;
+  for (const i of order) {
+    if (Rcur <= 1) break;
+    Rcur -= (deg[i] * t[i] * (deg[i] - 1)) / sumK;
+    used += deg[i];
+  }
+  return Rcur <= 1 ? used / total : NaN;
+}
+
 // Monte Carlo with per-agent transmissibility.
 export function measureT(adj, t, runs, rand, bigFrac = 0.02) {
   const N = adj.length;

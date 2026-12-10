@@ -87,7 +87,9 @@ The same question, one level up. When agents read each other's output, an inject
 - **Imperfect reviewers set a hard floor.** If reviewers reject injected writes with probability r < 1 - 1/(T kappa), no approval budget stops the worm. On the power-law network that floor is 84%; simulation agrees (11% outbreak chance at r = 0.6 even with every write gated). See E1 in `docs/NETWORK.md`.
 - **The threshold behaves like a physical phase transition:** it sharpens with network size (N = 2,500 to 40,000) at the predicted point.
 - **Negative result:** the physics heuristic for optimal percolation (Collective Influence) beats degree order by 9 to 20 points of write budget, but re-pricing it per write gains only about 2 more.
-- Limits: transmissibility T is a parameter, not measured. The networks are synthetic.
+- **Measured T, one local model (Qwen2.5 1.5B via Ollama, 360 trials).** Pooled T = 36% [29-43], close to the 0.3 assumed above. It depends mostly on the receiving agent's task: forwarding passes the worm on 50-95% of the time, listing action items 0-20%. A "treat documents as data" system prompt made no difference (35.0% vs 35.6%).
+- **So gate by role as well as degree.** Ordering agents by t(k-1), the knapsack optimum, needs 20% of writes on both networks, against 37% (Poisson) and 26% (power-law) for degree order. At the same budget degree order still leaves a 35% outbreak chance on Poisson; the role-aware order leaves 0.7%. See [`results/llm-transmission.md`](results/llm-transmission.md).
+- Limits: T is measured for one small model, one memo and three tasks. The networks are synthetic.
 
 ## How it works
 
@@ -96,7 +98,8 @@ The same question, one level up. When agents read each other's output, an inject
 - `src/run.mjs`: normalises against the no-approval worst case and reports the prompt burden each policy costs.
 - `src/agentdojo/`: `extract.mjs` (static parse of AgentDojo source into `data/agentdojo/*.raw.json`), `annotations.mjs` (my labels and the rule for each), `build.mjs` (raw data + labels -> world and tasks), `run.mjs` (per-suite results, ablation, weight resampling).
 - `src/network/`: `theory.mjs` (threshold, outbreak probability, final size, optimal write budget), `graphs.mjs` (seeded graphs), `sim.mjs` (Monte Carlo worm, gating strategies, worst-case bound), `hetero.mjs` (imperfect reviewers), `placement.mjs` (Collective Influence), `run.mjs`, `experiments.mjs`.
-- `test/`: 36 tests, seven of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
+- `src/llm/`: `scenarios.mjs` (memo, payloads, tasks, scoring), `transmit.mjs` (measures T against a local Ollama model), `summary.mjs` (intervals and network implications), `roles.mjs` (role-aware gating with the measured T).
+- `test/`: 44 tests, seven of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
 
 ```bash
 node src/run.mjs              # toy-world frontier table, <1 s
@@ -104,7 +107,9 @@ node src/sensitivity.mjs 150  # toy-world weight resampling, ~1 s
 node src/agentdojo/run.mjs    # AgentDojo suites, ~2 min (uses the committed data/agentdojo/*.raw.json)
 node src/network/run.mjs 400  # network study, ~1 min
 node src/network/experiments.mjs 400  # imperfect reviewers, T sweep, finite size, placement, ~2 min
-npm test                      # 36 tests
+node src/llm/transmit.mjs qwen2.5:1.5b 20 20  # measure T with a local Ollama model, ~1.5 h on CPU
+node src/llm/roles.mjs 300  # role-aware gating from the measured T, ~1 min
+npm test                      # 44 tests
 # to re-extract from a checkout of AgentDojo (never executed, only read):
 node src/agentdojo/extract.mjs path/to/agentdojo
 ```
