@@ -17,3 +17,7 @@ jobs:
         run: |
           node src/agentdojo/run.mjs > /dev/null
           git diff --exit-code -- results/
+      - name: Tier-repair results in the repo match what the code produces
+        run: |
+          node src/retier.mjs > /dev/null
+          git diff --exit-code -- results/retier.md
