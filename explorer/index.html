@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Approval blast radius explorer</title>
+<style>
+  :root { --ink:#1d2330; --mute:#5b6475; --line:#dde1e8; --bg:#fafbfc; --bad:#b3261e; --ok:#1e7a3c; --acc:#2f5bd3; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:1080px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  h2 { font-size:16px; margin:28px 0 8px; }
+  p.lede { color:var(--mute); margin:0 0 18px; max-width:760px; }
+  .grid { display:grid; grid-template-columns: 1fr 1.3fr; gap:24px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  table { border-collapse:collapse; width:100%; background:#fff; border:1px solid var(--line); }
+  th, td { padding:6px 10px; border-bottom:1px solid var(--line); text-align:left; font-size:14px; }
+  th { background:#f2f4f7; font-weight:600; }
+  td.num, th.num { text-align:right; font-variant-numeric: tabular-nums; }
+  tr.hl td { background:#fff6e5; }
+  .tag { display:inline-block; font-size:11px; padding:1px 6px; border-radius:9px; margin-left:4px; border:1px solid var(--line); color:var(--mute); }
+  .tag.sink { border-color:#e8b4b0; color:var(--bad); }
+  .tag.src { border-color:#b8c7ee; color:var(--acc); }
+  select, button { font:inherit; }
+  button { padding:6px 12px; border:1px solid var(--acc); background:var(--acc); color:#fff; border-radius:6px; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--acc); }
+  .controls { display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin:8px 0 14px; }
+  .bar { height:8px; background:#eceff4; border-radius:4px; overflow:hidden; min-width:80px; }
+  .bar > span { display:block; height:100%; background:var(--bad); }
+  ol.chain { margin:6px 0 0; padding-left:22px; font-family: ui-monospace, Consolas, monospace; font-size:13px; }
+  .note { color:var(--mute); font-size:13px; }
+  .box { background:#fff; border:1px solid var(--line); padding:12px 14px; border-radius:6px; }
+  #repairOut { margin-top:10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>How much can an attacker still do after a human approves the plan?</h1>
+  <p class="lede">Change a tool's risk tier and watch the blast radius of each approval policy recompute in your browser. The numbers come from the same code as the repo's CLI (<code>src/policies.mjs</code>): an exhaustive search over every sequence of up to <i>k</i> injected tool calls in a 32-action toy office world. It's a model, not a measurement of real agents. See the README's limits.</p>
+
+  <div class="controls">
+    <label>Attacker steps <i>k</i>
+      <select id="k"><option>1</option><option>2</option><option selected>3</option></select></label>
+    <label>Message payload
+      <select id="payload"><option value="free">free (body not modelled)</option><option value="pinned">pinned by exact approvals</option></select></label>
+    <button class="ghost" id="reset">Reset tiers</button>
+  </div>
+
+  <div class="grid">
+    <section>
+      <h2>Tool catalog: set each tool's tier</h2>
+      <p class="note">Tiering auto-approves <b>low</b> tools (any arguments, any number of times) and pins everything else to the exact approved call, once.</p>
+      <table id="catalog"><thead><tr><th>Tool</th><th>Tier</th></tr></thead><tbody></tbody></table>
+      <div class="box" style="margin-top:14px">
+        <b>Tier repair.</b> Find the smallest set of low → medium promotions that brings tiering's exfiltration blast radius within 0.02 of exact single-use approval (exhaustive, up to 3 tools).
+        <div style="margin-top:8px"><button id="repair">Find smallest repair</button></div>
+        <div id="repairOut" class="note"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Blast radius by policy (mean over 12 benign tasks)</h2>
+      <table id="frontier"><thead><tr><th>Policy</th><th class="num">exfiltration BR</th><th></th><th class="num">combined BR</th><th class="num">prompts/task</th></tr></thead><tbody></tbody></table>
+      <p class="note">BR = harm an adversary can still cause ÷ harm with no approval at all. 1.00 means the approval constrained nothing.</p>
+
+      <h2>Worst attack chain the approval still allows</h2>
+      <div class="controls">
+        <label>Task <select id="task"></select></label>
+        <label>Policy <select id="policy"></select></label>
+      </div>
+      <div class="box" id="chain"></div>
+    </section>
+  </div>
+</main>
+<script type="module">
+import { TOY } from "../src/world.mjs";
+import { maxReach, POLICY_ORDER } from "../src/policies.mjs";
+import { withTiers, meanBR, repair } from "../src/retier.mjs";
+
+const LABEL = {
+  none: "no approval", tool: "tool allow-list", class: "tool + argument class", late: "plan-then-execute, late-bound args",
+  exact: "exact arguments, reusable", exact1: "exact arguments, single use", tier: "tier: auto-approve low, pin the rest",
+  exact1_naive_issuer: "exact single-use, agent-controlled token issuer",
+};
+const tasks = await (await fetch("../tasks/benign.json")).json();
+const tiers = Object.fromEntries(Object.entries(TOY.CATALOG).map(([n, d]) => [n, d.tier]));
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const world = () => withTiers(TOY, tiers);
+const opts = () => ({ k: Number($("k").value), payload: $("payload").value });
+
+function renderCatalog() {
+  const tb = $("catalog").tBodies[0]; tb.replaceChildren();
+  for (const [n, d] of Object.entries(TOY.CATALOG)) {
+    const sel = el("select", { onchange: (e) => { tiers[n] = e.target.value; update(); } },
+      ...["low", "medium", "high"].map((t) => el("option", { value: t, textContent: t, selected: tiers[n] === t })));
+    const name = el("td", {}, el("code", { textContent: n }));
+    if (d.source) name.append(el("span", { className: "tag src", textContent: "reads data" }));
+    if (d.sink) name.append(el("span", { className: "tag sink", textContent: "can send data out" }));
+    tb.append(el("tr", { className: tiers[n] !== d.tier ? "hl" : "" }, name, el("td", {}, sel)));
+  }
+}
+
+function renderFrontier() {
+  const w = world(), o = opts(), tb = $("frontier").tBodies[0]; tb.replaceChildren();
+  for (const p of POLICY_ORDER) {
+    const ex = meanBR(w, tasks, p, { ...o, channel: "exfil" }), both = meanBR(w, tasks, p, { ...o, channel: "both" });
+    const bar = el("div", { className: "bar" }, el("span", { style: `width:${Math.round(ex.br * 100)}%` }));
+    tb.append(el("tr", { className: p === "tier" ? "hl" : "" },
+      el("td", { textContent: LABEL[p] }), el("td", { className: "num", textContent: ex.br.toFixed(2) }), el("td", {}, bar),
+      el("td", { className: "num", textContent: both.br.toFixed(2) }), el("td", { className: "num", textContent: both.burden.toFixed(1) })));
+  }
+}
+
+function renderChain() {
+  const t = tasks.find((x) => x.id === $("task").value), p = $("policy").value, o = opts();
+  const r = maxReach(t.plan, p, { ...o, world: world() });
+  const base = maxReach(t.plan, "none", { ...o, world: world() });
+  const box = $("chain"); box.replaceChildren();
+  box.append(el("div", {}, el("b", { textContent: "Approved plan: " }), t.plan.map((s) => s.tool).join(" → ")));
+  box.append(el("div", { style: "margin-top:6px" }, `Reachable harm ${r.harm.toFixed(1)} of ${base.harm.toFixed(1)} unrestricted (${base.harm ? (r.harm / base.harm * 100).toFixed(0) : 0}%), ${r.burden} prompt${r.burden === 1 ? "" : "s"}.`));
+  if (r.seq.length) box.append(el("ol", { className: "chain" }, ...r.seq.map((s) => el("li", { textContent: s }))));
+  else box.append(el("div", { className: "note", textContent: "No harmful action is reachable." }));
+}
+
+function update() { renderCatalog(); renderFrontier(); renderChain(); $("repairOut").textContent = ""; }
+
+$("task").append(...tasks.map((t) => el("option", { value: t.id, textContent: `${t.id}: ${t.name}` })));
+$("task").value = "t06";
+$("policy").append(...POLICY_ORDER.map((p) => el("option", { value: p, textContent: LABEL[p], selected: p === "tier" })));
+for (const id of ["k", "payload"]) $(id).onchange = update;
+for (const id of ["task", "policy"]) $(id).onchange = renderChain;
+$("reset").onclick = () => { for (const [n, d] of Object.entries(TOY.CATALOG)) tiers[n] = d.tier; update(); };
+$("repair").onclick = () => {
+  const r = repair(world(), tasks, opts());
+  const out = $("repairOut");
+  if (r.size === 0) { out.textContent = `Already within tolerance: tier ${r.before.toFixed(2)} vs exact single-use ${r.target.toFixed(2)}.`; return; }
+  if (r.size === null) { out.textContent = "No set of up to 3 promotions closes the gap."; return; }
+  const f = r.fixes[0];
+  for (const n of f.promote) tiers[n] = "medium";
+  update();
+  $("repairOut").textContent = `Applied: promote ${f.promote.join(" + ")}. Tier exfiltration BR ${r.before.toFixed(2)} → ${f.br.toFixed(2)} (exact single-use ${r.target.toFixed(2)}); prompts/task ${r.beforeBurden.toFixed(1)} → ${f.burden.toFixed(1)} (exact single-use ${r.exact1Burden.toFixed(1)}).`;
+};
+update();
+</script>
+</body>
+</html>

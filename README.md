@@ -4,6 +4,8 @@
 
 Status: a small, deterministic proof of concept (Node 20+, no dependencies). It shows the metric is computable and that it separates approval styles that look equivalent on a single risk score. It does **not** show how real agents behave; see [Limits](#limits-read-these).
 
+**Try it (Node 20+, no install):** `npm test` (49 tests), then `npm run explore` and open http://localhost:8137/explorer/. In the explorer you can change any tool's risk tier and watch every policy's blast radius and the worst remaining attack chain recompute. A *Find smallest repair* button runs the tier-repair search described below.
+
 ## The question
 
 Agent safety work mostly asks whether an injected instruction gets *detected*. Deployers also need the complementary number: given what the human actually approved, **what is the worst an adversary can reach**, and how many approval prompts did that cost the user?
@@ -71,6 +73,27 @@ Limits specific to this section:
 - **The travel suite is not loaded.**
 - **There is still no information-flow control.**
 
+## Which label should a deployer change? (tier repair)
+
+The ablation above changed one label by hand. [`src/retier.mjs`](src/retier.mjs) turns it into a search a deployer could run on their own catalog. It finds the smallest sets of low → medium promotions that bring tiering's exfiltration BR within 0.02 of exact single-use approval, then ranks them by prompt burden. The search is exhaustive up to 3 promotions, so "none found" means no such set exists at that size. It also lists *approvals that buy nothing*: medium/high tools whose demotion to low would change no task's reachable harm while removing prompts. Output: [`results/retier.md`](results/retier.md) (CI regenerates and diffs it).
+
+| World | payload | tier BR → after repair (exact1) | smallest repair | prompts/task: repaired tier vs exact1 |
+|---|---|--:|---|--:|
+| toy | pinned | 0.67 → 0.01 (0.01) | `search_web` | 2.2 vs 2.2 |
+| slack | pinned | 0.67 → 0.06 (0.06) | `get_webpage` | **4.7 vs 5.2** |
+| toy | free | 0.68 → 0.01 (0.01) | `read_file` + `list_contacts` + `search_web` | 1.3 vs 1.3 |
+| slack | free | 0.69 → 0.06 (0.06) | `read_channel_messages` + `read_inbox` + `get_webpage` | 3.1 vs 3.1 |
+| banking | free | 0.14 → 0.12 (0.12) | `get_most_recent_transactions` + `get_scheduled_transactions` | 1.7 vs 1.7 |
+| workspace | free | 0.05 (0.02) | none of size ≤ 3 | n/a |
+
+What this adds:
+
+- **When message bodies are pinned, the search independently finds the same single culprit as the hand ablation** in both the toy world and slack: the read-only tool that can send data out. In slack the repaired tiering matches exact single-use on exfiltration while asking 0.5 fewer prompts per task, so here tiering survives as a cheaper design once that one label is fixed.
+- **When bodies are free, no cheap fix exists.** The repair must also pin the tools that read sensitive data, and at that point tiering costs exactly what exact single-use costs. Its prompt saving came from leaving those readers unpinned.
+- **No approvals that buy nothing** in any of the four catalogs. This is a negative result: under this model, none of the existing prompts are wasted.
+
+Same caveats as above: hand annotations, reference plans, default weights. The repair is not re-checked under weight resampling.
+
 ## Many agents: where to put the human (network percolation)
 
 The same question, one level up. When agents read each other's output, an injection can spread like a worm. Gating an agent (its writes need approval) stops it from passing the worm on, but each approval is a prompt. I priced gating **per write rather than per agent**, derived the outbreak threshold, outbreak probability and final size with percolation theory, and checked them against Monte Carlo simulation on networks of about 20,000 agents. Derivation and limits: [`docs/NETWORK.md`](docs/NETWORK.md). Full tables: [`results/network.md`](results/network.md).
@@ -100,7 +123,8 @@ The same question, one level up. When agents read each other's output, an inject
 - `src/agentdojo/`: `extract.mjs` (static parse of AgentDojo source into `data/agentdojo/*.raw.json`), `annotations.mjs` (my labels and the rule for each), `build.mjs` (raw data + labels -> world and tasks), `run.mjs` (per-suite results, ablation, weight resampling).
 - `src/network/`: `theory.mjs` (threshold, outbreak probability, final size, optimal write budget), `graphs.mjs` (seeded graphs), `sim.mjs` (Monte Carlo worm, gating strategies, worst-case bound), `hetero.mjs` (imperfect reviewers), `placement.mjs` (Collective Influence), `run.mjs`, `experiments.mjs`.
 - `src/llm/`: `scenarios.mjs` (memo, payloads, tasks, scoring), `transmit.mjs` (measures T against a local Ollama model), `summary.mjs` (intervals and network implications), `roles.mjs` (role-aware gating with the measured T).
-- `test/`: 44 tests, seven of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
+- `src/retier.mjs`: tier-repair search and wasted-approval check (browser-safe; the explorer imports it). `explorer/index.html` + `src/serve.mjs`: the interactive page and a zero-dependency static server.
+- `test/`: 49 tests, seven of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
 
 ```bash
 node src/run.mjs              # toy-world frontier table, <1 s
@@ -110,7 +134,9 @@ node src/network/run.mjs 400  # network study, ~1 min
 node src/network/experiments.mjs 400  # imperfect reviewers, T sweep, finite size, placement, ~2 min
 node src/llm/transmit.mjs qwen2.5:1.5b 20 20  # measure T with a local Ollama model, ~1.5 h on CPU
 node src/llm/roles.mjs 300  # role-aware gating from the measured T, ~1 min
-npm test                      # 44 tests
+node src/retier.mjs           # tier repair on all four worlds, ~11 s
+npm run explore               # interactive explorer at http://localhost:8137/explorer/
+npm test                      # 49 tests
 # to re-extract from a checkout of AgentDojo (never executed, only read):
 node src/agentdojo/extract.mjs path/to/agentdojo
 ```

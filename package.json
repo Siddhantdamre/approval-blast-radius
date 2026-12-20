@@ -14,6 +14,7 @@
     "experiments": "node src/network/experiments.mjs 400",
     "transmit": "node src/llm/transmit.mjs",
     "roles": "node src/llm/roles.mjs 300",
-    "retier": "node src/retier.mjs"
+    "retier": "node src/retier.mjs",
+    "explore": "node src/serve.mjs"
   }
 }
