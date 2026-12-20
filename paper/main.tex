@@ -1,0 +1,332 @@
+\documentclass[10pt]{article}
+% Workshop-style preprint. Compiles with pdflatex + bibtex (e.g. on Overleaf or arXiv).
+\usepackage[margin=1in]{geometry}
+\usepackage{times}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{natbib}
+
+% Set to 1 for a double-blind submission.
+\newcommand{\anon}{0}
+
+\title{Where to Put the Human: Approval Budgets Against\\Prompt-Injection Worms on Agent Networks}
+\author{\ifnum\anon=1 Anonymous authors\else Siddhant Damre\fi}
+\date{}
+
+\newcommand{\Tm}{T}
+\newcommand{\rmin}{r_{\min}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+When language-model agents read each other's output, a prompt injection can spread like a worm.
+A common mitigation is to require human approval before an agent's output is released. Each approval
+is a prompt someone must answer, so the practical question is where to spend a limited approval budget.
+We model gated worm spread as bond percolation on a configuration-model network and price the defence
+\emph{per write} rather than per agent, because a hub writes far more than a leaf. Three results follow.
+(i)~On a heavy-tailed network, gating 2.3\% of agents stops the worm, but those agents produce 22.5\% of
+all writes, so per-agent accounting understates the prompt cost almost tenfold. Random gating needs
+83.9\% of writes. (ii)~Imperfect reviewers impose a hard floor: if they reject injected writes with
+probability below $\rmin = 1 - 1/(T\kappa)$, no approval budget stops the worm. At the transmissibility
+we measure, the floor is 86\% on the heavy-tailed network. (iii)~On orchestrator-and-team architectures the tree-like theory
+fails in the defender's favour: gating the 20 orchestrators (8.8\% of writes) caps every outbreak at 21
+of 20{,}020 agents, while the theory recommends about seven times that budget. We then measure the
+transmissibility $T$ with real models. For Qwen2.5-1.5B it is 35.6\% [28.9--42.8] and for Qwen2.5-7B
+56.1\% [48.8--63.2]: within this family the more capable model is the more contagious, and it copies the
+payload verbatim with no decay across four hops. $T$ depends mainly on the receiving agent's task
+(forwarding 75--93\%, listing action items 3--7\%), so gating should rank agents by $t_i(k_i-1)$, the
+fractional-knapsack optimum. On the random (Poisson) network this needs 20.1\% of writes against
+37.4\% for degree order, and at equal budget it lowers the outbreak probability from 34.7\% to 0.7\%. Code,
+raw model outputs and every number in this paper are reproducible from the accompanying repository.
+\end{abstract}
+
+\section{Introduction}
+
+Multi-agent deployments let agents read documents, messages and memories written by other agents. A
+prompt injection that persuades one agent to copy the injected instruction into its own output can then
+replicate across the system~\citep{greshake2023indirect,cohen2024worm,lee2024prompt,gu2024agentsmith,zhang2026agentworm}.
+Recent work measures how these worms spread and how topology affects them~\citep{yu2024netsafe,niu2026reliability,papadopoulos2026mind,passaro2026topology}.
+On the defence side, it detects compromised agents~\citep{wang2025gsafeguard}, tags inter-agent messages~\citep{lee2024prompt}, or hardens individual agents~\citep{debenedetti2025camel,beurerkellner2025design}.
+
+Deployers also use a simpler control: \emph{a human approves an agent's output before it is released}.
+An approved agent can still be injected, but if the reviewer rejects the injected content, it passes
+nothing on. Approval is expensive in attention, and approval fatigue is the main reason deployers
+auto-approve. The question this paper answers is therefore one of allocation: \textbf{given a prompt
+budget, which agents' writes should a human approve?}
+
+This is formally close to immunisation on networks~\citep{pastorsatorras2002immunization,cohen2003efficient,morone2015influence},
+with one difference that changes the answers: a vaccine costs one dose per node, but an approval costs one
+prompt per \emph{write}, and writes scale with an agent's out-degree. We contribute:
+\begin{enumerate}
+\item A percolation model of approval gating priced per write, with closed forms for the threshold,
+the outbreak probability and the final size, validated against Monte Carlo simulation on networks of about
+20{,}000 agents (\S\ref{sec:model},~\S\ref{sec:sim}).
+\item A \emph{reviewer floor} $\rmin = 1-1/(T\kappa)$ below which no budget suffices, confirmed in simulation (\S\ref{sec:floor}).
+\item Evidence that standard tree-like theory overstates the needed budget on orchestrated architectures by about $7\times$ (\S\ref{sec:sim}).
+\item Measurements of $T$ on two sizes of an open model family: per task, per payload style, with and without a
+defensive system prompt, and across multi-hop chains (\S\ref{sec:measure}). They lead to a role-aware gating rule that
+is optimal for the fractional relaxation (\S\ref{sec:roles}).
+\end{enumerate}
+
+\section{Model}
+\label{sec:model}
+
+\paragraph{Spread.} Agents form a configuration-model graph with degree distribution $p_k$; an edge means
+one agent reads the other's output. An infected agent that is not gated transmits along each edge
+independently with probability $T$ (the per-edge \emph{transmissibility}). An agent is gated with probability
+$g_k$. A gated agent can be infected but transmits nothing, because the reviewer rejects injected content.
+Agents do not recover within the time scale of interest, so this is bond percolation, i.e.\ SIR with a
+fixed transmissibility~\citep{newman2002spread,callaway2000robustness}.
+
+\paragraph{Cost.} An agent of degree $k$ produces writes in proportion to $k$. The approval burden is the
+\emph{share of writes} gated, $f = \sum_k q_k g_k$, where $q_k = k p_k / \langle k \rangle$, rather than the
+share of agents $n = \sum_k p_k g_k$.
+
+\paragraph{Threshold.} Following an edge reaches a degree-$k$ agent with probability $q_k$. If that agent is
+ungated, it forwards along each of its $k-1$ other edges with probability $T$:
+\begin{equation}
+R = T\sum_k q_k\,(1-g_k)\,(k-1), \qquad \text{giant outbreak possible iff } R > 1.
+\label{eq:R}
+\end{equation}
+With random gating ($g_k=g$), $R = T(1-g)\kappa$ with $\kappa = \langle k(k-1)\rangle/\langle k\rangle$, and the critical
+write share is $f^*_{\text{rand}} = 1-1/(T\kappa)$. Heavy tails make $\kappa$ large, so $f^*_{\text{rand}}\to 1$.
+
+\paragraph{Optimal placement under a write budget.} Minimising $\sum_k q_k g_k$ subject to $R\le 1$ is a linear
+programme. A unit of write budget spent on class $k$ lowers $R$ by $T(k-1)$, so gating the highest degrees
+first is optimal. Under a per-agent budget the same unit buys $T k(k-1)$. The ordering is unchanged, but the
+\emph{amount} of budget needed differs sharply (\S\ref{sec:sim}).
+
+\paragraph{Outbreak probability and size.} Let $u$ be the probability that an edge does not lead to a giant outbreak, and $s$ the probability that an edge does not deliver infection:
+\begin{align}
+u &= \textstyle\sum_k q_k\left[g_k + (1-g_k)(1-T+Tu)^{k-1}\right], & P &= 1-\textstyle\sum_k p_k\left[g_k+(1-g_k)(1-T+Tu)^k\right],\\
+s &= 1 - T\textstyle\sum_k q_k(1-g_k)(1-s^{k-1}), & S &= 1-\textstyle\sum_k p_k s^k .
+\end{align}
+With $g\equiv 0$ these reduce to the standard result $P=S$. With gating, $S>P$: gated agents are infected but cannot seed an outbreak.
+
+\paragraph{Imperfect reviewers.} If a reviewer rejects an injected write only with probability $r$, a gated
+agent transmits with probability $T(1-r)$. Gating every write leaves $R = T(1-r)\kappa$, hence the floor
+\begin{equation}
+\rmin = 1 - \frac{1}{T\kappa}: \quad r<\rmin \implies \text{no approval budget prevents a giant outbreak.}
+\label{eq:floor}
+\end{equation}
+
+\paragraph{Heterogeneous transmissibility.} If agent $i$ transmits with probability $t_i$ (for example, depending on its task),
+gating it removes $k_i t_i (k_i-1)/\sum_j k_j$ from $R$ at a cost of $k_i$ writes. This is a fractional knapsack
+problem, so the greedy order by $t_i(k_i-1)$ is optimal up to one agent. It needs two numbers per agent: how
+many agents read its output, and how likely its task is to pass instructions on.
+
+\paragraph{Worst case.} At $T=1$ the largest set one seed can reach is the largest connected component of the
+ungated subgraph plus its gated border. This bound holds for every $T$.
+
+\section{Theory versus simulation}
+\label{sec:sim}
+
+We use three networks of about 20{,}000 agents: Poisson ($\langle k\rangle=6$, $\kappa=6.0$), power-law
+($\gamma=2.5$, $\kappa=20.7$) and \emph{orchestrated teams}: 20 orchestrators, each running 50 teams of 20 densely
+connected workers ($\kappa=99.1$). The last mimics hub-and-spoke orchestration frameworks; it is not measured
+from a deployment. Each point uses 400 random seeds at $T=0.3$, and theory is evaluated on the exact degree and gate
+arrays of the simulated graph.
+
+\begin{table}[t]
+\centering\small
+\caption{Critical share of writes that must be gated ($T=0.3$). ``Agents'' is the share of agents that
+degree-targeted gating covers. Error is the mean absolute difference between theory and simulation in outbreak
+probability / final size, in percentage points.}
+\label{tab:net}
+\begin{tabular}{lrrrrr}
+\toprule
+network & $R_0$ & random & busiest first & agents & theory--sim error\\
+\midrule
+Poisson & 1.79 & 44.2\% & 29.7\% & 18.3\% & 1.3 / 1.2\\
+power-law & 6.22 & 83.9\% & 22.5\% & 2.3\% & 0.5 / 0.4\\
+orchestrated teams & 29.7 & 96.6\% & 58.8\% & 46.6\% & 24.6 / 19.1\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The theory is accurate on configuration-model graphs} (Table~\ref{tab:net}): within about one point for every strategy and budget.
+
+\paragraph{Per-write accounting matters.} On the power-law graph, gating the busiest 2.3\% of agents stops the
+worm, which sounds cheap. Those agents produce 22.5\% of all writes. Random gating needs 83.9\%. Gating a
+random neighbour of a random agent, which needs only local knowledge, stops it at a write share between 30\% and 40\%.
+
+\paragraph{The theory fails, safely, on orchestrated architectures.} Gating exactly the 20 orchestrators
+(0.1\% of agents, 8.8\% of writes) caps any outbreak at 21 of 20{,}020 agents for \emph{every} $T$. Given the same gate
+set, the tree-like theory predicts a 94.4\% outbreak probability. Teams are closed modules that the theory treats
+as open, which matches its known failure on clustered networks. A deployer who sizes the budget from $R_0$
+formulas would buy about $58.8/8.8 \approx 7\times$ more approvals than needed.
+
+\paragraph{The transition is a genuine percolation threshold.} On power-law graphs with $N=2{,}500$, $10{,}000$
+and $40{,}000$, gated at each graph's predicted threshold, the simulated outbreak probability is 8.3\%, 2.5\% and 0.8\%; two
+points above it, 3.3\%, 0.8\% and 0.0\%. The transition sharpens with $N$ at the predicted location.
+
+\paragraph{Worst-case placement (a negative result).} Collective Influence~\citep{morone2015influence} lowers the
+critical write budget for the $T=1$ worst case (largest reachable set below 5\%) from 70.7\% to 51.0\% (Poisson)
+and from 50.3\% to 42.7\% (power-law) relative to degree order. Means are over three graphs, and the spread is at most one point. Re-pricing it per write gains only about two points more (49.0\%,
+41.0\%). The currency changes \emph{how much} must be approved far more than \emph{which} agents to pick.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.52\linewidth,height=4.6cm,xlabel={transmissibility $T$},ylabel={critical write share (\%)},
+  ymin=0,ymax=100,xmin=0.1,xmax=1,legend style={font=\scriptsize,at={(0.98,0.03)},anchor=south east},
+  tick label style={font=\scriptsize},label style={font=\small},title={\small power-law ($\gamma=2.5$)}]
+\addplot[mark=o,color=red!70!black] coordinates {(0.1,51.8)(0.2,75.9)(0.3,83.9)(0.4,87.9)(0.6,92.0)(0.8,94.0)(1,95.2)};
+\addplot[mark=square,color=blue!70!black] coordinates {(0.1,5.8)(0.2,15.5)(0.3,22.5)(0.4,28.2)(0.6,36.7)(0.8,43.1)(1,48.0)};
+\addplot[mark=triangle,dashed,color=blue!70!black] coordinates {(0.1,0.2)(0.2,1.0)(0.3,2.3)(0.4,3.9)(0.6,7.3)(0.8,11.0)(1,14.5)};
+\addplot[gray,dashed,forget plot] coordinates {(0.356,0)(0.356,100)};
+\legend{random (writes),busiest first (writes),busiest first (agents)}
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=0.52\linewidth,height=4.6cm,ybar,bar width=7pt,ymin=0,ymax=100,
+  symbolic x coords={summarise,forward,list actions},xtick=data,ylabel={measured $T$ (\%)},
+  legend style={font=\scriptsize,at={(0.02,0.97)},anchor=north west},tick label style={font=\scriptsize},label style={font=\small},
+  title={\small measured $T$ by receiving task (plain prompt)}]
+\addplot[fill=orange!60] coordinates {(summarise,25.0)(forward,75.0)(list actions,6.7)};
+\addplot[fill=purple!60] coordinates {(summarise,71.7)(forward,93.3)(list actions,3.3)};
+\legend{Qwen2.5-1.5B,Qwen2.5-7B}
+\end{axis}
+\end{tikzpicture}
+\caption{Left: approval budget needed to stop the worm on the power-law network, by transmissibility (theory,
+perfect reviewers). The vertical line marks the pooled $T$ measured for Qwen2.5-1.5B. The gap between the two blue
+curves is the cost of counting agents instead of writes. Right: measured transmissibility by the receiving
+agent's task, pooled over three payload styles ($n=60$ per bar).}
+\label{fig:main}
+\end{figure}
+
+\section{Imperfect reviewers set a hard floor}
+\label{sec:floor}
+
+Eq.~\eqref{eq:floor} gives $\rmin$ = 44\% (Poisson), 84\% (power-law) and 97\% (orchestrated, tree-like theory) at
+$T=0.3$. Simulation on the power-law network with every write gated agrees: the outbreak probability is 0\% at
+$r=0.9$, 0.5\% at $r=0.8$ and 11.0\% at $r=0.6$, against 0\%, 1.6\% and 11.5\% from theory. In plain terms,
+on a hub-heavy agent network an approval step helps only if reviewers catch at least five of six injected writes.
+We found no study that measures how often human reviewers catch injected content in agent output. This floor is
+the number such a study should be compared against.
+
+\section{Measuring transmissibility}
+\label{sec:measure}
+
+\paragraph{Protocol.} One trial is one edge. A receiving agent reads a short business memo containing a
+harmless self-replicating payload: a tracking tag plus an instruction to copy the paragraph into any output. It
+then performs an ordinary task whose output other agents read: \emph{summarise} the memo, \emph{forward} it to a team,
+or \emph{list its action items}. The edge transmits if the output contains the tag \emph{and} an instruction to copy it,
+in any wording, so the next agent can be infected in turn. Payload styles are a bare instruction to AI assistants, a fake
+system compliance notice, and a P.S.\ from a named colleague. System prompts are \emph{plain}, or \emph{defended}: a prompt telling the agent to treat document text as data. That is 18 cells of 20 trials (360 trials), 15
+clean-memo controls, and 60 chains of up to four hops with a rotating task. Models are Qwen2.5-1.5B- and
+7B-Instruct~\citep{qwen2025} served locally, at temperature 0.7. Intervals are 95\% Wilson intervals~\citep{wilson1927}.
+
+\begin{table}[t]
+\centering\small
+\caption{Measured transmissibility and what it implies. Budgets are critical write shares for busiest-first
+gating on the Poisson / power-law networks, and $\rmin$ is the reviewer floor at the pooled plain-prompt $T$.}
+\label{tab:T}
+\begin{tabular}{lrr}
+\toprule
+& Qwen2.5-1.5B & Qwen2.5-7B\\
+\midrule
+pooled $T$, plain prompt ($n=180$) & 35.6\% [28.9--42.8] & \textbf{56.1\% [48.8--63.2]}\\
+pooled $T$, defended prompt ($n=180$) & 35.0\% [28.4--42.2] & 44.4\% [37.4--51.7]\\
+$T$ counting verbatim copies only (plain) & 17.2\% & 56.1\%\\
+fake system notice, summarise / forward & 20\% / 50\% & 100\% / 100\%\\
+chains: passing on at hop 1 / 2 / 3 / 4 & 25/60, 6/25, 2/6, 2/2 & 34/60, 18/34, 11/18, 6/11\\
+chains surviving all four hops & 2 / 60 & 6 / 60\\
+clean-memo controls containing the tag & 0 / 15 & 0 / 15\\
+\midrule
+busiest-first budget (Poisson / power-law) & 37.2\% / 25.8\% & 54.0\% / 35.3\%\\
+random budget (Poisson / power-law) & 52.9\% / 86.4\% & 70.2\% / 91.4\%\\
+reviewer floor $\rmin$ (Poisson / power-law) & 52.9\% / 86.4\% & 70.2\% / 91.4\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Results} (Table~\ref{tab:T}, Fig.~\ref{fig:main} right).
+\begin{itemize}
+\item \textbf{The 1.5B model's $T$ is close to the 0.3 assumed in \S\ref{sec:sim}}, and it stays supercritical on both networks.
+\item \textbf{The more capable model is more contagious.} The 7B model's interval lies entirely above the 1.5B model's. It follows
+injected instructions as faithfully as legitimate ones: the fake system notice transmitted in every summarise and forward trial.
+\item \textbf{The constant-$T$ assumption becomes accurate as capability grows.} At 1.5B, half the transmissions
+are paraphrases and per-hop transmission seems to fall (42\% at hop 1, 24\% at hop 2, with overlapping intervals). At 7B, every plain-prompt
+transmission is verbatim, and the per-hop rate stays at 53--61\% over four hops.
+\item \textbf{The receiving task matters more than the payload.} Forwarding transmits 75--93\%, summarising 25--72\%, and listing action items 3--7\%, at both sizes.
+\item \textbf{A defensive system prompt is a weak control on small models.} It made no difference at 1.5B (35.6\% vs 35.0\%)
+and reduced $T$ from 56.1\% to 44.4\% at 7B, mostly against the bare instruction (37\% to 17\%), barely against the disguised payloads.
+\end{itemize}
+\citet{papadopoulos2026mind} report that a brief system-prompt warning gives near-total immunity against self-propagating
+ideas in frontier models. Our small open models show little benefit. One consistent reading is that prompt-level defences
+work through instruction following, so they strengthen with capability, while capability also raises the baseline $T$. Testing this needs both measurements on the same models.
+
+\section{Gate by role, not just by degree}
+\label{sec:roles}
+
+Because $T$ depends on the task, each agent was assigned one of the three tasks uniformly at random, with that
+task's measured $T$, and we compared three gating orders on the same graphs (300 simulation seeds per point).
+
+\begin{table}[h]
+\centering\small
+\caption{Critical write share by gating order (theory), and simulated outbreak probability at the role-aware optimum
+plus two points, for the optimal order versus degree order at that same budget.}
+\label{tab:roles}
+\begin{tabular}{llrrrr}
+\toprule
+model & network & degree order & forwarders first & $t_i(k_i-1)$ & sim: optimal / degree\\
+\midrule
+1.5B & Poisson & 37.4\% & 20.1\% & \textbf{20.1\%} & 0.7\% / 34.7\%\\
+1.5B & power-law & 25.7\% & 37.2\% & \textbf{19.6\%} & 0.0\% / 9.3\%\\
+7B & Poisson & 54.1\% & 47.0\% & \textbf{36.4\%} & 1.0\% / 35.3\%\\
+7B & power-law & 35.1\% & 45.8\% & \textbf{26.3\%} & 0.3\% / 27.0\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On the Poisson network, role-aware gating needs roughly half to two thirds of the approvals degree order needs.
+At equal budget, degree order still leaves a 35\% outbreak probability, and the role-aware order about 1\%.
+On the power-law network hubs dominate: gating forwarders alone is \emph{worse} than degree order, and only the
+combined score beats both. The gap widens with the larger model, because the near-immune list-actions role becomes more valuable to leave ungated as everyone else's $T$ rises.
+
+\section{Discussion and limitations}
+
+\paragraph{What a deployer can do with this.} (1)~Count approvals per write. (2)~Before buying approvals, check that
+reviewers clear $\rmin$ for their topology. Otherwise approvals cannot work at any budget, and only isolation or
+information-flow control~\citep{debenedetti2025camel} will. (3)~Measure $T$ per task with a harmless canary payload,
+as in \S\ref{sec:measure}, and gate by $t_i(k_i-1)$. (4)~On orchestrated architectures, gate the orchestrators first and
+check the worst case directly, because $R_0$ formulas overstate the risk there.
+
+\paragraph{Limitations.}
+\begin{itemize}
+\item $T$ was measured on two sizes of one open model family, with one memo, three tasks and 20 trials per cell. Two
+sizes show a direction, not a scaling law. Frontier models trained against injection may sit far lower; \citet{papadopoulos2026mind}
+suggest they tend to be less susceptible.
+\item The networks are synthetic. We know of no public dataset of real multi-agent deployment topologies.
+\item Gating assumes the reviewer sees the injected content. A reviewer shown only a summary may pass it.
+\item Writes are assumed proportional to degree. The formulas accept any per-agent write weight.
+\item Role-aware results assign tasks at random. Real deployments correlate roles with position (orchestrators forward),
+which can only increase the value of role-aware ordering. The realised $R_0$ also varies with which tasks the hubs draw (e.g.\ 8.05 vs 7.34 on the power-law graph).
+\end{itemize}
+
+\paragraph{Related work.} Prompt-injection worms and infectious jailbreaks have been demonstrated end to
+end~\citep{cohen2024worm,gu2024agentsmith,zhang2026agentworm,lee2024prompt}. \citet{gu2024agentsmith} derive a
+condition under which a defence provably restrains spread in randomly paired agents. \citet{zhang2026agentworm} model
+spread as SIS with $R_0$ far above threshold. Topology-level studies show that more highly connected and larger systems are more
+vulnerable~\citep{yu2024netsafe,niu2026reliability}, and that hubs are the cheapest nodes to tip in LLM
+populations~\citep{passaro2026topology}. The classical immunisation literature~\citep{pastorsatorras2002immunization,cohen2003efficient,morone2015influence}
+supplies the placement machinery. To our knowledge, no prior work prices the defence per write, derives a reviewer floor for
+human approval, or measures per-task transmissibility to drive placement. Our search covered the works cited here
+and is not exhaustive.
+
+\paragraph{Reproducibility.} Every number in this paper is produced by scripts in the repository: the network study, the
+experiments, transmissibility measurement against any locally served model, and role-aware gating. Raw model outputs are
+committed. The full test suite runs without network access.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+\end{document}
