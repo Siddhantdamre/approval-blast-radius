@@ -2,7 +2,8 @@
 
 Workshop-length preprint built from this repository's results.
 
-- `main.tex`, `refs.bib`: LaTeX source. Compile with `pdflatex main && bibtex main && pdflatex main && pdflatex main`, or upload both files to Overleaf. Figures are drawn with pgfplots from the committed numbers, so there are no image files.
+- `approval-budgets-agent-worms.pdf`: the compiled paper (7 pages, built with Tectonic 0.17).
+- `main.tex`, `refs.bib`: LaTeX source. Also builds with `tectonic main.tex`. Compile with `pdflatex main && bibtex main && pdflatex main && pdflatex main`, or upload both files to Overleaf. Figures are drawn with pgfplots from the committed numbers, so there are no image files.
 - Set `\anon` to 1 in `main.tex` for a double-blind submission.
 - Every number traces to a file in `results/`:
   - Section 3: `results/network.md`, `results/network-experiments.md` (E3, E4).

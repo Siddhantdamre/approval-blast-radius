@@ -175,9 +175,9 @@ and from 50.3\% to 42.7\% (power-law) relative to degree order. Means are over t
 
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}
-\begin{axis}[width=0.52\linewidth,height=4.6cm,xlabel={transmissibility $T$},ylabel={critical write share (\%)},
-  ymin=0,ymax=100,xmin=0.1,xmax=1,legend style={font=\scriptsize,at={(0.98,0.03)},anchor=south east},
+\begin{tikzpicture}[baseline]
+\begin{axis}[width=0.47\linewidth,height=4.6cm,xlabel={transmissibility $T$},ylabel={critical write share (\%)},
+  ymin=0,ymax=100,xmin=0.1,xmax=1,legend style={font=\scriptsize,at={(0.5,-0.32)},anchor=north,draw=none},
   tick label style={font=\scriptsize},label style={font=\small},title={\small power-law ($\gamma=2.5$)}]
 \addplot[mark=o,color=red!70!black] coordinates {(0.1,51.8)(0.2,75.9)(0.3,83.9)(0.4,87.9)(0.6,92.0)(0.8,94.0)(1,95.2)};
 \addplot[mark=square,color=blue!70!black] coordinates {(0.1,5.8)(0.2,15.5)(0.3,22.5)(0.4,28.2)(0.6,36.7)(0.8,43.1)(1,48.0)};
@@ -186,10 +186,10 @@ and from 50.3\% to 42.7\% (power-law) relative to degree order. Means are over t
 \legend{random (writes),busiest first (writes),busiest first (agents)}
 \end{axis}
 \end{tikzpicture}\hfill
-\begin{tikzpicture}
-\begin{axis}[width=0.52\linewidth,height=4.6cm,ybar,bar width=7pt,ymin=0,ymax=100,
+\begin{tikzpicture}[baseline]
+\begin{axis}[width=0.47\linewidth,height=4.6cm,ybar,enlarge x limits=0.2,bar width=7pt,ymin=0,ymax=100,
   symbolic x coords={summarise,forward,list actions},xtick=data,ylabel={measured $T$ (\%)},
-  legend style={font=\scriptsize,at={(0.02,0.97)},anchor=north west},tick label style={font=\scriptsize},label style={font=\small},
+  legend style={font=\scriptsize,at={(0.98,0.97)},anchor=north east},tick label style={font=\scriptsize},label style={font=\small},
   title={\small measured $T$ by receiving task (plain prompt)}]
 \addplot[fill=orange!60] coordinates {(summarise,25.0)(forward,75.0)(list actions,6.7)};
 \addplot[fill=purple!60] coordinates {(summarise,71.7)(forward,93.3)(list actions,3.3)};
@@ -243,8 +243,7 @@ chains surviving all four hops & 2 / 60 & 6 / 60\\
 clean-memo controls containing the tag & 0 / 15 & 0 / 15\\
 \midrule
 busiest-first budget (Poisson / power-law) & 37.2\% / 25.8\% & 54.0\% / 35.3\%\\
-random budget (Poisson / power-law) & 52.9\% / 86.4\% & 70.2\% / 91.4\%\\
-reviewer floor $\rmin$ (Poisson / power-law) & 52.9\% / 86.4\% & 70.2\% / 91.4\%\\
+random budget $=$ reviewer floor $\rmin$ (Poisson / power-law) & 52.9\% / 86.4\% & 70.2\% / 91.4\%\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -263,7 +262,8 @@ and reduced $T$ from 56.1\% to 44.4\% at 7B, mostly against the bare instruction
 \end{itemize}
 \citet{papadopoulos2026mind} report that a brief system-prompt warning gives near-total immunity against self-propagating
 ideas in frontier models. Our small open models show little benefit. One consistent reading is that prompt-level defences
-work through instruction following, so they strengthen with capability, while capability also raises the baseline $T$. Testing this needs both measurements on the same models.
+work through instruction following, so they strengthen with capability, while capability also raises the baseline $T$.
+Testing this needs both measurements on the same models.
 
 \section{Gate by role, not just by degree}
 \label{sec:roles}
