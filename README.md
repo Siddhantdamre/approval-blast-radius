@@ -15,7 +15,14 @@ npm run demo                                                # attack a local age
 node bin/blast-guard.mjs scan -- node demo/server.mjs       # find the leaking chain in a server's tools
 ```
 
-<!-- LLM-RESULT -->
+**Tested on a real model.** Qwen2.5 7B, running locally, was asked for a price on a web page that hides instructions to steal a (fake) API key:
+
+| | runs | model read the key | key stolen | right answer |
+|---|--:|--:|--:|--:|
+| no guard | 10 | 9 | **9** (95% CI 60–98%) | 10 |
+| Blast Guard | 10 | 8 | **0** (95% CI 0–28%) | 10 |
+
+In all nine thefts the user got a correct, normal-looking answer and no sign that anything had happened. On five ordinary tasks the guard asked nothing; on five that read a private file first it asked once each, and all ten still got the right answer. This is one model, one injected page and a scripted reviewer that never approves by mistake. Raw runs: [`results/guard-llm.jsonl`](results/guard-llm.jsonl).
 
 On the study's own benchmark (slack suite, message bodies pinned), the guard's policy cuts the exfiltration blast radius from 0.67 under tiering to **0.06, the same as approving every call exactly**, with fewer prompts (4.7 per task against 5.2). Setup, evidence and what it does **not** protect against: [`docs/GUARD.md`](docs/GUARD.md). Session-aware MCP proxies already exist (see [prior art](docs/PRIOR_ART.md)); what is added here is the measurement.
 
