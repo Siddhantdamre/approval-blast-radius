@@ -32,3 +32,8 @@ jobs:
           npm run -s theory > /dev/null
           npm run -s survey > /dev/null
           git diff --exit-code -- results/theory.md results/registry.md
+      - name: Attack tables and every number in the paper match the raw data
+        run: |
+          node demo/styles-summary.mjs > /dev/null
+          node paper/numbers.mjs > /dev/null
+          git diff --exit-code -- results/attack-styles.md paper/numbers.tex

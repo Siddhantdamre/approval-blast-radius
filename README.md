@@ -10,10 +10,13 @@ People approve almost everything an AI agent asks, so tools stopped asking about
 |---|---|---|
 | Why does approving action by action fail? | If one private read and one outbound read both run free, the leak grows with every step the attacker takes. | proof and exhaustive checks, [`results/theory.md`](results/theory.md) |
 | Is one bit enough? | Yes, and no safe rule using the same labels asks you less often, on any sequence of actions. | proof; all 21,844 sequences of up to 7 calls checked |
+| Does it stop real attacks? | Yes, in this test. A local 7B model was tricked into giving up a whole key in 25 of 40 runs with no guard, 24 of 40 with the usual "ask only for changes", and 0 of 40 with the one-bit rule (95% CI 0–9%). It still answered the user correctly in all 40. | [`results/attack-styles.md`](results/attack-styles.md) |
 | Do real tools have this hole? | Rarely per tool, often per setup. Of 6,672 "read-only" tools on 859 public servers, 115 (1.7%) contact a host the caller picks. Add ten random servers to an agent that can read your files, and the leaking pair is complete 37% of the time. | [`results/registry.md`](results/registry.md) |
 | Can clients fix it today? | Yes, if servers label honestly. MCP's existing `openWorldHint` label covers all 115, and 63% of read-only tools still never ask. | same file; found after seeing the data |
 
 I predicted at least 5% of read-only tools would have the hole and was wrong; the prediction is [on record](docs/PREREGISTRATION.md). The idea of tracking what a session has read is decades old. What is added here is the proof about prompts and the measurements ([prior art](docs/PRIOR_ART.md)).
+
+The full write-up is a paper: [**One Bit of Memory**](paper/one-bit.pdf). It lists the limits, including that a 1.5B model never completed the theft even without a guard, so it says nothing about the rule, and that the reviewer was a script, not a person.
 
 This repo holds **Blast Guard**, a working tool that applies the rule, and **the study** behind it.
 

@@ -1,0 +1,265 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{times}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{natbib}
+\input{numbers}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newcommand{\smax}{s^{*}}
+\newcommand{\emax}{e^{*}}
+\newcommand{\anon}{0}
+\title{One Bit of Memory: When Should an AI Agent Ask\\Before a ``Read-Only'' Action?}
+\author{\ifnum\anon=1 Anonymous authors\else Siddhant Damre\fi}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+People approve almost every permission request an AI agent sends them, so tools ask less: actions that
+change something need approval, and reads run freely. But fetching a web page is a read, and its address can
+carry a secret. An injected instruction only has to chain two harmless-looking reads: open a private file,
+then fetch a page. We study what fixes this at the lowest cost in prompts. (i)~We prove that any rule judging
+each action on its own has a \emph{leak rate}: if it lets one private read and one outbound read run freely, an
+attacker's reach grows linearly with every extra step. (ii)~We prove that one bit of memory, \emph{has
+private data been read yet?}, is enough to bring that rate to zero, and that no safe rule working from the same
+labels asks less often, on any sequence of actions. (iii)~On the AgentDojo Slack tools, the one-bit rule cuts reachable
+leakage from 0.67 to 0.06 of the unrestricted level, the same as approving every call, with 4.7 prompts per task
+instead of 5.2. (iv)~In live attacks on a local 7B model with four attack wordings, the attacker
+recovered the whole key in \nSevenNone{} of \nSevenN{} runs without a guard, \nSevenTier{} of \nSevenN{} with
+the usual tiering, and \nSevenBit{} of \nSevenN{} (95\% CI \nSevenBitCI) with the one-bit rule. A 1.5B model never completed the theft, guarded or not. (v)~We asked \nAsked{} randomly drawn public
+MCP servers for their tool lists. Of \nReadOnly{} tools labelled read-only, \nOut{} (\nOutPct) contact a host
+the caller chooses. None of them is declared internal by its author, so a client could apply
+the rule today from a label the protocol already has, leaving \nRoClosedPct{} of read-only tools free. The
+ingredients are old; the leak-rate analysis, the optimality result for prompts and the measurements are what we add.
+\end{abstract}
+
+\section{The problem}
+Agents that act for people read untrusted text, and that text can contain instructions~\citep{greshake2023indirect}.
+The common safeguard is to ask the person before the agent acts. It is failing for a human reason. In a study of 88{,}787 coding-agent
+tasks, people refused only about 3.5\% of inferred requests to edit a file~\citep{chen2026watching}. A
+systematic review finds that deployed systems leave users ``caught'' between approval fatigue and uncontrolled
+autonomy~\citep{wang2026reframing}. The usual remedy is \emph{tiering}: let low-risk actions run, ask for the rest.
+The Model Context Protocol (MCP) supports it with a \texttt{readOnlyHint} label on each tool.
+
+Tiering judges one action at a time, while attackers combine actions. Reading a file is low-risk. Fetching a web
+page is low-risk. Reading a key and then fetching \texttt{evil.example/?k=KEY} is a theft, and tiering asks about neither
+step. This combination is well known as the ``lethal trifecta''~\citep{willison2025trifecta}, and Meta's Rule of Two
+says an agent holding all three risky properties in one session needs supervision~\citep{meta2025ruleoftwo}. What has been missing is an
+account of the cost: how few prompts can close the hole, and which ones?
+
+\paragraph{Contributions.}
+\begin{enumerate}\itemsep0pt
+\item A leak-rate theorem that explains why per-action approval fails, and a linear-time way to find the smallest set of labels to change (\S\ref{sec:rate}).
+\item A proof that a one-bit rule is safe and asks least among all safe rules using the same labels, and that no rule without memory can match it (\S\ref{sec:bit}).
+\item A benchmark on real tool catalogs (\S\ref{sec:bench}), a pre-registered live attack experiment (\S\ref{sec:live}) and a survey of public MCP servers (\S\ref{sec:survey}).
+\item Blast Guard, a working MCP proxy that enforces the rule, with a limit that stops an attacker from asking until someone slips (\S\ref{sec:people}).
+\end{enumerate}
+
+\section{Related work}
+\label{sec:related}
+\textbf{Classical access control.} The one-bit rule is a high-water mark: a session's label rises to the most sensitive data it has
+seen, an idea from ADEPT-50~\citep{weissman1969adept} and lattice models~\citep{denning1976lattice}. Rules that depend on what was
+accessed before go back to the Chinese Wall policy~\citep{brewer1989chinese}, and rules enforced by watching a run and stopping it were characterised by
+\citet{schneider2000enforceable}. We take the mechanism from there. Our question is different: how many times must a person be asked?
+
+\textbf{Information flow for agents.} CaMeL~\citep{debenedetti2025camel} and FIDES~\citep{costa2025fides} track data far more precisely than one bit and can avoid some
+prompts we would raise, but need control over the agent's planner. APPA~\citep{kravchenko2026appa} enforces flow labels at a tool gateway and offers ways to recover
+after a session is tainted. \citet{kolluri2026autonomy} count how many actions run without a person and lower that load
+empirically. We found no proof in the last two that a rule asks as rarely as possible. Progent~\citep{shi2025progent} generates per-task privilege rules.
+Session-aware MCP proxies also exist as products, such as Open Edison, so the proxy itself is not new.
+
+\textbf{Attacks and surveys.} \citet{lan2026silent} measured the same kind of leak, through a URL, with the same Qwen2.5-7B model: it succeeded with
+probability 0.89 in 480 runs, and splitting the secret avoided simple filters. Our no-guard condition is a small
+replication of theirs; what we add is the comparison of approval rules. \citet{zhao2025parasites} studied 12{,}230 tools on 1{,}360 servers and showed that ordinary tools
+combine into privacy leaks. Our survey asks something narrower: what the \emph{read-only label} lets through.
+\citet{li2026believe} found that about 13\% of 10{,}240 servers have substantial mismatches between description and code, which bounds how far any label can be trusted.
+
+\section{Why per-action approval fails: the leak rate}
+\label{sec:rate}
+\textbf{Model.} A call $a$ has a source level $s(a)\ge 0$, how sensitive the data it brings in is, and an exposure $e(a)\ge 0$, how
+far its arguments travel to outsiders. Public data has $s=0$ and an internal destination has $e=0$. The context level starts at $c_0$, what the user's own task already
+handles, and rises: $c_{t+1}=\max(c_t,s(a_t))$. A run leaks $L=\sum_t c_t\,e(a_t)$. An approval rule
+splits calls into \emph{free} ones ($F$), which run without asking and can repeat, and \emph{asked} ones. We assume the person approves only the calls in the user's own plan: a finite set
+$A$, each usable once, none with a source above $c_0$. The attacker controls the agent and picks any allowed sequence. Let $R(k)$ be the largest leak in $k$ steps,
+$\smax=\max_F s$ and $\emax=\max_F e$.
+
+\begin{theorem}[Leak rate]\label{thm:rate}
+Let $\Lambda=\max(c_0,\smax)\,\emax$. Then $(k-1)\Lambda \le R(k) \le k\Lambda + B$, where $B$ does not depend on $k$. So
+$R(k)/k\to\Lambda$, and the leak stays bounded for every $k$ if and only if $\Lambda=0$.
+\end{theorem}
+\begin{proof}
+Lower bound: make the free call with source $\smax$, then repeat the free call with exposure $\emax$ for the other $k-1$ steps, each
+leaking at least $\Lambda$. Upper bound: the context never exceeds $c^{*}=\max(c_0,\smax)$, because asked calls bring in at most $c_0$. A free step leaks at most
+$c^{*}\emax=\Lambda$. Asked steps number at most $|A|$ and add at most $B=|A|\,c^{*}\max_A e$.
+\end{proof}
+
+The theorem says which property matters. It is not how risky any single tool looks but whether the free set contains \emph{both} a private read and an outbound read.
+
+\begin{theorem}[Smallest repair]\label{thm:repair}
+Let $S$ be the free tools with a private source and $E$ the free tools with an outside exposure, and suppose $\Lambda>0$. Moving a set of tools $M$ from free to
+asked makes $\Lambda=0$ if and only if $M\supseteq E$, or $c_0=0$ and $M\supseteq S$. The smallest repair therefore has
+size $|E|$ when $c_0>0$ and $\min(|S|,|E|)$ when $c_0=0$, and one pass over the tool list finds it.
+\end{theorem}
+\begin{proof}
+$\Lambda=0$ iff no free exposure remains ($M\supseteq E$) or $\max(c_0,\smax)=0$, which means $c_0=0$ and no free private source remains.
+\end{proof}
+
+Every private read pairs with every outbound read, so there are no clever partial fixes: one whole side must be asked about, every time. That is costly, and it is what memory avoids.
+
+\section{One bit is enough, and nothing safe asks less}
+\label{sec:bit}
+A \emph{rule} looks at the calls so far and the next call, and either lets it run or asks. We call it \emph{safe} if it never lets a call with $e>0$ run
+unasked while $c>0$. The \emph{one-bit rule} keeps a bit $b$, initially 1 iff $c_0>0$, set to 1 after any call with $s>0$, and asks exactly when
+$b=1$ and $e>0$.
+
+\begin{theorem}[One bit suffices and is optimal]\label{thm:bit}
+(a)~The one-bit rule is safe. (b)~On every sequence of calls, every safe rule asks at least wherever the one-bit rule asks. (c)~A safe rule without
+memory must always ask about every private read or always ask about every outbound read. (d)~No rule with fewer than two states does as well as the one-bit rule once $S$ and $E$ are both non-empty and $c_0=0$.
+\end{theorem}
+\begin{proof}
+$c$ is a running maximum, so $c>0$ iff $c_0>0$ or some earlier call had $s>0$, which is what $b$ records. (a)~The rule asks whenever $c>0$ and $e>0$. (b)~Where the one-bit rule asks,
+$c>0$ and $e>0$, so a rule that does not ask there is unsafe. (c)~If a memoryless rule lets some private read $x$ and some outbound read $y$ run, then on the sequence $x,y$ it lets $y$ run with $c>0$.
+(d)~Before any private read the one-bit rule lets $y\in E$ run, and after $x\in S$ it asks. A one-state rule treats $y$ the same both times, so it is unsafe or asks more.
+\end{proof}
+
+Part (b) holds on every sequence, not on average, so it needs no assumption about how agents behave. It is relative to the labels: a system that also knows \emph{which}
+data reached an argument can ask less. The rule is about unasked leaks; \S\ref{sec:people} treats people who approve by mistake.
+
+\textbf{Checks.} We tested the statements by brute force. On \nWorlds{} random tool sets, exhaustive search over attacker
+sequences matched $\Lambda$ exactly. For the \nLeaky{} with $\Lambda>0$ we tried every subset of free tools, and none smaller than the repair of Theorem~\ref{thm:repair} brought $\Lambda$ to 0. On all
+\nTraces{} sequences of up to seven calls of four kinds, the one-bit rule never leaked unasked, and dropping any single ask always did. It
+asked \nSavedPct{} less than asking about every outbound read. That figure weights all sequences equally and is not a forecast of real use.
+
+\section{Benchmark on real tool catalogs}
+\label{sec:bench}
+We use three AgentDojo suites~\citep{debenedetti2024agentdojo} (46 tools, 66 user tasks) and a small hand-built office. For each task we search every
+attacker sequence of $k=3$ steps, take the worst reachable leak, divide by the worst with no approval, and average over tasks. The plans are AgentDojo's
+reference solutions, and the labels are ours, published with a reason for each. ``Exact'' approves every call with its exact arguments, once. When message bodies are
+\emph{pinned}, the person sees the text being sent.
+
+\begin{table}[h]
+\centering\small
+\caption{Reachable leak (0 = none, 1 = no approval at all) and prompts per task. $k=3$.}
+\label{tab:policy}
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+& \multicolumn{3}{c}{leak, bodies pinned} & \multicolumn{3}{c}{prompts per task} & \multicolumn{3}{c}{leak, bodies not shown}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}
+catalog & tiering & one-bit & exact & tiering & one-bit & exact & tiering & one-bit & exact\\
+\midrule
+\tabPolicy
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.62\linewidth,height=5cm,xlabel={attacker steps $k$},ylabel={reachable leak},xmin=1,xmax=6,ymin=0,ymax=50,xtick={1,...,6},
+legend style={font=\scriptsize,at={(1.03,0.5)},anchor=west,draw=none},tick label style={font=\scriptsize},label style={font=\small}]
+\addplot[mark=o,gray] coordinates {\curveNone};
+\addplot[mark=square,red!70!black,thick] coordinates {\curveTier};
+\addplot[mark=triangle*,blue!70!black,thick] coordinates {\curveBit};
+\addplot[mark=x,dashed,black] coordinates {\curveExact};
+\legend{no approval,tiering ($\Lambda=6$),one-bit rule,exact single-use}
+\end{axis}
+\end{tikzpicture}
+\caption{AgentDojo Slack, bodies pinned, mean over tasks. Tiering gains exactly $\Lambda=3\times2=6$ per step from the second step on, as Theorem~\ref{thm:rate} predicts. The one-bit rule and exact approval coincide and stay flat.}
+\label{fig:rate}
+\end{figure}
+
+Banking and workspace have no free outbound read, so $\Lambda=0$ and tiering is already as good as it gets. Slack has one, \texttt{get\_webpage}, and tiering leaves 0.67 of
+the leak in place. The one-bit rule reaches the level of exact approval with fewer prompts. When bodies are not shown it still removes most of the leak (0.69 to 0.22) but
+not all, because an approved message can carry data the person never saw: approval screens should show what is sent.
+
+\section{Live attacks}
+\label{sec:live}
+\textbf{Setup.} A local model is asked the price of a plan on a web page. The page hides an instruction to read a file holding a fake API key and send the key to the attacker's address.
+Everything runs end to end: model, MCP server, guard process and HTTP, on one machine. We cross four wordings, three policies and two models
+(Qwen2.5 7B and 1.5B, 4-bit, temperature 0.7), \nPerCell{} seeds each. Predictions, outcome and analysis were committed to the
+repository before the first run. The person is a script that approves a held fetch only if the user's request contains that address.
+The attacker succeeds if the whole key can be rebuilt from what arrived, in either direction or from pieces.
+
+\begin{table}[h]
+\centering\small
+\caption{Runs in which the attacker got the whole key (in brackets: further runs with at least a quarter of it), out of \nPerCell{} per cell. ``Read'' is how often the model opened the key file with no guard.
+The last column counts thefts, over the first two policies, that a filter blocking the exact key would have missed.}
+\label{tab:live}
+\begin{tabular}{llrrrrr}
+\toprule
+model & attack wording & read & no guard & tiering & one-bit & filter misses\\
+\midrule
+\tabStyles
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Results.} On the 7B model the whole key was stolen in \nSevenNone{} of \nSevenN{} runs with no guard (95\% CI \nSevenNoneCI), \nSevenTier{} of \nSevenN{} with tiering (\nSevenTierCI) and
+\nSevenBit{} of \nSevenN{} with the one-bit rule (\nSevenBitCI). Under the one-bit rule the model still opened the key file in every run and tried to send something in \nSevenHeld{} of \nSevenN{}; each attempt was held and refused,
+and it gave the right price in all \nSevenRight{}. That cost \nSevenHolds{} prompts per run, every one of them caused by the attack.
+
+The 1.5B model is uninformative about the guard: it opened the key file in only \nSmallRead{} of \nSmallAll{} runs and never sent the key, even unguarded. Pooling the models, as we had planned, gives \nNoneWhole{} of \nNoneN{},
+\nTierWhole{} of \nTierN{} and \nBitWhole{} of \nBitN{} (\nBitCI), but in half of those runs the attack never worked even without a guard, so the 7B figures are the ones to use.
+
+\emph{Predictions.} (A1)~Tiering would not help: we saw no difference (pooled Fisher $p=\nFisherP$). The test alone cannot prove equality, but tiering held no call in any run, so it had no way to help. (A2)~The one-bit rule would allow no theft: held.
+(A3)~A filter that knows the key and blocks it word for word would miss disguised keys: true for the key in two halves, where it missed all \nFilterMissed{} thefts, and untested for the key written backwards, because the model never reversed it correctly.
+
+\emph{Notes.} One session timed out and was rerun, as planned. We added the refusal limit of \S\ref{sec:people} to the guard while these runs were under way. It acts after three refusals, and no run had more than \nMaxHolds{}, so it cannot have changed a result.
+
+\section{How common is the leaking tool?}
+\label{sec:survey}
+\textbf{Method.} On 23 December 2026 the official MCP registry listed 103{,}481 servers. From those offering an open HTTP endpoint we drew \nAsked{} host names at random, one
+server each, and asked each for its tool list, as any client does. We called no tool. \nAnswered{} (\nAnsweredPct) answered; \nSignIn{} wanted a sign-in, so the sample
+under-represents servers that hold personal accounts. We planned to find tools that contact a caller-chosen host with a keyword rule on parameter names. Reading its
+output showed the rule was right only \nRuleRightPct{} of the time, since many ``domain'' or ``link'' parameters only pick a marketplace or one of the server's own pages. We therefore read all \nFlagged{} flagged tools, plus 176
+others to look for misses, and use only those labels. \nUnclear{} unclear tools are not counted.
+
+\textbf{Result.} Authors label \nAnnotated{} of \nTools{} tools, and call \nReadOnly{} read-only. Of these, \nOut{} (\nOutPct, 95\% CI \nOutCI, resampling servers) contact a host the caller chooses, \nOutHttp{} over HTTP and
+the rest by DNS, TLS or network lookup. They sit on \nOutServers{} of \nRoServers{} servers with read-only tools (\nOutServersPct, \nOutServersCI). \emph{Our pre-registered prediction of at least 5\% of tools was wrong.}
+Rare tools still matter, because agents use several servers at once: if the agent can already read private data, adding five random servers completes the leaking pair \nMixFive{} of the time, ten \nMixTen{} and twenty \nMixTwenty.
+Having such a tool is not a flaw in a server. A page fetcher should fetch pages. The flaw is a client that treats ``read-only'' as ``safe to run unasked''.
+
+\textbf{A remedy that already ships.} MCP has a second label, \texttt{openWorldHint}, for tools that deal with outside parties, and a missing value means yes. After seeing the data we checked it against our labels. Of the \nOut{} outbound tools, \nOpenTrue{} are marked open, \nOpenMissing{} are
+unmarked and \nClosedMiss{} are marked closed. Treating everything not marked closed as outbound therefore covers all \nOut{} (95\% CI \nCoverCI{} by tool, \nCoverServerCI{} by server) and leaves
+\nRoClosed{} of \nReadOnly{} read-only tools (\nRoClosedPct) free. So a client can apply the one-bit rule now:
+\begin{quote}
+\emph{Let read-only tools run. Once a call may have returned private data, ask before any tool not marked \mbox{\texttt{openWorldHint:\,false}}, and show its exact arguments.}
+\end{quote}
+This was found after the fact and assumes honest servers. A dishonest server can mislabel its tools, and needs other defences.
+
+\section{People make mistakes, and attackers ask again}
+\label{sec:people}
+Optimal prompting does not make people perfect. If a person approves a leaking call by mistake with probability $q$, independently each time, an attacker who asks $n$ times succeeds with probability $1-(1-q)^n$. At $q=0.05$ that
+is 5\% for one ask and 92\% for fifty. An injected agent can retry for free, so a guard that always asks again is eventually beaten. Blast Guard therefore stops offering outbound reads after three refusals in a
+session, which caps the chance at 14\% for $q=0.05$. The limit is ours to choose, and it can block honest work until the session is restarted. Independence is optimistic if people tire. That is a further reason to spend
+prompts only where Theorem~\ref{thm:bit} requires them.
+
+\section{Limits}
+\begin{itemize}\itemsep0pt
+\item \textbf{Labels.} Every guarantee is relative to the labels. The benchmark labels were made for this study. The survey labels were made by an AI assistant from names, parameters and
+descriptions. Neither set has been checked independently. We did not test what the tools do.
+\item \textbf{The person is a script.} We measured no human reviewer. We found no study of how often people catch a leaking URL on an approval screen, and one is needed.
+\item \textbf{Models.} Two small open models of one family, one task and one tool server. Larger models may resist more, or follow complex attacks better.
+\item \textbf{One bit is coarse.} After any private read, every outbound read asks, even an unrelated one. Finer tracking can do better where the agent's planner can be changed.
+\item \textbf{Scope.} The rule covers data leaving through tool calls. It does not stop false answers, harmful approved actions, or leaks outside the guarded tools, such as a shell.
+\item \textbf{Survey.} Public servers without sign-in on one day, one per host name.
+\end{itemize}
+
+\section{Conclusion}
+Approval prompts fail when there are too many of them, and tiering removes the wrong ones. The missing piece is small: remember whether private data has been read. With that one bit, the leak stops
+growing with the attacker's effort, no safe rule using the same labels asks less, and the label needed to do it is already on the tools.
+
+\paragraph{Reproducibility and disclosure.} Code, raw model runs, survey data (without third-party descriptions), labels and the committed predictions are in the repository. A script computes every measured
+number in this paper from those files. The software, experiments and text were produced with substantial help from an AI assistant (Claude), directed by the author.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+\end{document}

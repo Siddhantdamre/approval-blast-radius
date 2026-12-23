@@ -1,4 +1,13 @@
-# Paper: Where to Put the Human
+# Papers
+
+## One Bit of Memory: When Should an AI Agent Ask Before a "Read-Only" Action?
+
+- `one-bit.pdf`: the compiled paper. Source: `one-bit.tex`, `refs.bib`, `numbers.tex`.
+- `numbers.tex` holds every measured number and is generated: `node paper/numbers.mjs`. Do not edit it by hand.
+- Build: `tectonic one-bit.tex`. Set `\anon` to 1 for a double-blind submission.
+- Not peer reviewed. The survey labels were made by an AI assistant and need an independent check before submission.
+
+## Where to Put the Human (earlier paper, on agent worms)
 
 Workshop-length preprint built from this repository's results.
 
