@@ -13,9 +13,9 @@ const refuse = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, mess
 export class Guard {
   // policy: "fuse" (default) | "tier" (no session memory) | "off"
   // lock: { toolName: definitionDigest } from `scan --lock`; tools that differ or are missing are always held.
-  constructor({ toClient, toServer, policy = "fuse", timeoutMs = 45000, lock = null, shared = null, onEvent = () => {} }) {
+  constructor({ toClient, toServer, policy = "fuse", timeoutMs = 45000, maxRefusals = 3, lock = null, shared = null, onEvent = () => {} }) {
     if (!["fuse", "tier", "off"].includes(policy)) throw new Error(`unknown policy "${policy}"`);
-    Object.assign(this, { toClient, toServer, policy, timeoutMs, lock, shared, onEvent });
+    Object.assign(this, { toClient, toServer, policy, timeoutMs, maxRefusals, lock, shared, onEvent });
     this.tools = new Map(); // name -> { hash, facts, problem }
     this.own = null; // name of the first call that brought private data in
     this.held = new Map(); // hold id -> { msg, tool, args, why, timer }
@@ -23,6 +23,7 @@ export class Guard {
     this.lists = new Set(); // ids of client tools/list requests in flight
     this.queue = null; // calls waiting for the guard's own tools/list
     this.seq = 0;
+    this.refusals = 0; // outbound reads the person refused; asking forever would wear anyone down
   }
 
   get tainted() { return this.own ?? this.shared?.get() ?? null; }
@@ -92,6 +93,11 @@ export class Guard {
     if (resource && !this.tools.has(name)) this.tools.set(name, { hash: "", problem: null, facts: { gate: false, leaks: true, taints: true, why: "a resource address is chosen by the agent" } });
     const why = this.reason(name);
     if (!why) return this.forward(msg, name, args, "passed", this.policy === "off" ? "Guard is off." : this.tools.get(name).facts.why);
+    const f = this.tools.get(name)?.facts;
+    if (this.maxRefusals > 0 && this.refusals >= this.maxRefusals && f?.leaks && !f.gate) {
+      this.log("blocked", name, args, `You already refused ${this.refusals} requests that could carry data out, so the guard stopped asking.`);
+      return this.toClient(this.denial(msg));
+    }
     const id = String(++this.seq);
     const timer = setTimeout(() => this.decide(id, false, "expired"), this.timeoutMs);
     this.held.set(id, { msg, name, args, why, timer, since: Date.now() });
@@ -113,11 +119,17 @@ export class Guard {
     if (approve) this.forward(h.msg, h.name, h.args, "approved", h.why);
     else {
       this.log(verdict, h.name, h.args, h.why);
-      if (verdict !== "cancelled") this.toClient(h.msg.method === "tools/call"
-        ? { jsonrpc: "2.0", id: h.msg.id, result: { isError: true, content: [{ type: "text", text: "This call was not run because the user did not approve it. Continue without it." }] } }
-        : refuse(h.msg.id, -32000, "The user did not approve this read."));
+      const f = this.tools.get(h.name)?.facts;
+      if (verdict === "denied" && f?.leaks && !f.gate) this.refusals++;
+      if (verdict !== "cancelled") this.toClient(this.denial(h.msg));
     }
     return true;
+  }
+
+  denial(msg) {
+    return msg.method === "tools/call"
+      ? { jsonrpc: "2.0", id: msg.id, result: { isError: true, content: [{ type: "text", text: "This call was not run because the user did not approve it. Continue without it." }] } }
+      : refuse(msg.id, -32000, "The user did not approve this read.");
   }
 
   cancel(requestId) {

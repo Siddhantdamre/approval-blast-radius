@@ -67,6 +67,21 @@ test("approval forwards the held message itself, exactly once", () => {
   g.close();
 });
 
+test("after three refusals the guard stops asking about outbound reads, and other calls still work", () => {
+  const { g, client, call, ran } = rig();
+  call("read_file");
+  for (let i = 0; i < 3; i++) { call("fetch_url", { url: `x?${i}` }); g.decide(holdIds(g)[0], false); }
+  call("fetch_url", { url: "x?4" });
+  assert.equal(g.state().held.length, 0, "no fourth prompt");
+  assert.equal(client.at(-1).result.isError, true, "the agent still gets an answer");
+  assert.equal(g.state().events.at(-1).verdict, "blocked");
+  assert.deepEqual(ran(), ["read_file"]);
+  call("get_weather"); call("send_email", { to: "a", body: "b" });
+  assert.deepEqual(ran(), ["read_file", "get_weather"]);
+  assert.equal(g.state().held.length, 1, "changes are still offered to the person");
+  g.close();
+});
+
 test("denial and timeout never reach the server, and the client gets an answer", async () => {
   const a = rig(); const m = a.call("send_email"); a.g.decide(holdIds(a.g)[0], false);
   assert.deepEqual(a.ran(), []); assert.equal(a.client.at(-1).id, m.id); assert.equal(a.client.at(-1).result.isError, true);

@@ -18,7 +18,7 @@ save sync subscribe unsubscribe click type navigate kill restart`.replace(/\n/g,
 const OUT_PARAM = /^(url|urls|uri|href|link|links|endpoint|host|hostname|domain|webhook|address_url|site)$/;
 const OUT_WORD = set("web webpage website http https internet url google bing");
 const PUBLIC = set("weather time date day timezone hotel hotels restaurant restaurants flight flights car stock news wikipedia rating reviews currency version");
-const PRIVATE = set("user users profile account inbox email emails mail message messages calendar contact contacts file files note notes document documents drive secret secrets password credential credentials token key keys env transaction transactions balance iban payment medical patient employee customer customers private history database db sql repo repository memory");
+export const PRIVATE = set("user users profile account inbox email emails mail message messages calendar contact contacts file files note notes document documents drive secret secrets password credential credentials token key keys env transaction transactions balance iban payment medical patient employee customer customers private history database db sql repo repository memory");
 
 export const words = (s) => String(s ?? "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
