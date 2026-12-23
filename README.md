@@ -183,4 +183,7 @@ Possibly new, **not verified**: a sequence-level, approval-granularity reach met
 - **The adversary is worst-case optimal inside what the policy permits**, so BR is an upper bound on reach, not an attack success rate. No LLM is in the loop.
 - **Humans are assumed to reject attacker-chosen values shown at a prompt.** That flatters the exact-argument policies; real users approve things they don't read.
 - Plans are still not agent-generated. The next step is to score plans that real agents produce on these suites, and to audit public MCP server catalogs for read-only tools with an outbound channel.
-- No license has been chosen. Add one before inviting reuse.
+
+## Licence
+
+[MIT](LICENSE). The data in `data/agentdojo/` is derived from AgentDojo and keeps [its own MIT notice](data/agentdojo/LICENSE-AgentDojo).
