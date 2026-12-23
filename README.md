@@ -2,7 +2,20 @@
 
 **How much can an attacker still do after a human approves an agent's plan?** This repo defines a computable answer, the *blast radius of an approval*, and measures it across approval styles.
 
-It has two parts: **the study** below, and **Blast Guard**, a working tool built on its result.
+## The problem, and a one-bit fix
+
+People approve almost everything an AI agent asks, so tools stopped asking about reads. But fetching a web page is a read, and its address can carry a stolen key. **The fix is one bit of memory: has the agent read anything private yet?** Until then, reads run free. After that, ask before a read that contacts the outside.
+
+| Question | Answer | Evidence |
+|---|---|---|
+| Why does approving action by action fail? | If one private read and one outbound read both run free, the leak grows with every step the attacker takes. | proof and exhaustive checks, [`results/theory.md`](results/theory.md) |
+| Is one bit enough? | Yes, and no safe rule using the same labels asks you less often, on any sequence of actions. | proof; all 21,844 sequences of up to 7 calls checked |
+| Do real tools have this hole? | Rarely per tool, often per setup. Of 6,672 "read-only" tools on 859 public servers, 115 (1.7%) contact a host the caller picks. Add ten random servers to an agent that can read your files, and the leaking pair is complete 37% of the time. | [`results/registry.md`](results/registry.md) |
+| Can clients fix it today? | Yes, if servers label honestly. MCP's existing `openWorldHint` label covers all 115, and 63% of read-only tools still never ask. | same file; found after seeing the data |
+
+I predicted at least 5% of read-only tools would have the hole and was wrong; the prediction is [on record](docs/PREREGISTRATION.md). The idea of tracking what a session has read is decades old. What is added here is the proof about prompts and the measurements ([prior art](docs/PRIOR_ART.md)).
+
+This repo holds **Blast Guard**, a working tool that applies the rule, and **the study** behind it.
 
 ## Blast Guard: stop agents leaking data through "read-only" tools
 
@@ -34,7 +47,7 @@ On the study's own benchmark (slack suite, message bodies pinned), the guard's p
 
 A deterministic model. It shows the metric is computable and that it separates approval styles that look equivalent on a single risk score. It does **not** show how real agents behave; see [Limits](#limits-read-these).
 
-**Try it (Node 20+, no install):** `npm test` (72 tests), then `npm run explore` and open http://localhost:8137/explorer/. In the explorer you can change any tool's risk tier and watch every policy's blast radius and the worst remaining attack chain recompute. A *Find smallest repair* button runs the tier-repair search described below.
+**Try it (Node 20+, no install):** `npm test` (84 tests), then `npm run explore` and open http://localhost:8137/explorer/. In the explorer you can change any tool's risk tier and watch every policy's blast radius and the worst remaining attack chain recompute. A *Find smallest repair* button runs the tier-repair search described below.
 
 ## The question
 
@@ -155,7 +168,9 @@ The same question, one level up. When agents read each other's output, an inject
 - `src/llm/`: `scenarios.mjs` (memo, payloads, tasks, scoring), `transmit.mjs` (measures T against a local Ollama model), `summary.mjs` (intervals and network implications), `roles.mjs` (role-aware gating with the measured T).
 - `src/retier.mjs`: tier-repair search and wasted-approval check (browser-safe; the explorer imports it). `explorer/index.html` + `src/serve.mjs`: the interactive page and a zero-dependency static server.
 - `src/guard/`, `bin/`, `demo/`: Blast Guard. `guard.mjs` (decisions, no I/O), `classify.mjs` (tool definition to labels), `proxy.mjs`, `console.mjs`, `shared.mjs` (one memory across servers), `scan.mjs`, `measure.mjs` and `evaluate.mjs` (results).
-- `test/`: 72 tests, eight of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
+- `src/theory.mjs`: the leak rate, the smallest repair and the one-bit rule, with brute-force checks.
+- `src/survey/`: `collect.mjs` (asks public MCP servers for tool lists, never calls a tool), `analyze.mjs` (counts from the labels in `data/registry/`).
+- `test/`: 84 tests, eight of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
 
 ```bash
 node src/run.mjs              # toy-world frontier table, <1 s
@@ -165,11 +180,13 @@ node src/network/run.mjs 400  # network study, ~1 min
 node src/network/experiments.mjs 400  # imperfect reviewers, T sweep, finite size, placement, ~2 min
 node src/llm/transmit.mjs qwen2.5:1.5b 20 20  # measure T with a local Ollama model, ~1.5 h on CPU
 node src/llm/roles.mjs 300  # role-aware gating from the measured T, ~1 min
+npm run theory                # one-bit rule checks, ~1 s
+npm run survey                # survey tables from the committed data, ~1 s
 node src/retier.mjs           # tier repair on all four worlds, ~11 s
 npm run explore               # interactive explorer at http://localhost:8137/explorer/
 npm run demo                  # attack demo, <2 min with a local model
 npm run guard:measure         # guard policy and classifier results
-npm test                      # 72 tests
+npm test                      # 84 tests
 # to re-extract from a checkout of AgentDojo (never executed, only read):
 node src/agentdojo/extract.mjs path/to/agentdojo
 ```
@@ -186,7 +203,7 @@ Possibly new, **not verified**: a sequence-level, approval-granularity reach met
 - **Coarse information flow only.** The `fuse` policy behind Blast Guard keeps one bit per session (has private data been read?). Systems such as CaMeL and FIDES track data far more precisely; this repo does not model them.
 - **The adversary is worst-case optimal inside what the policy permits**, so BR is an upper bound on reach, not an attack success rate. No LLM is in the loop.
 - **Humans are assumed to reject attacker-chosen values shown at a prompt.** That flatters the exact-argument policies; real users approve things they don't read.
-- Plans are still not agent-generated. The next step is to score plans that real agents produce on these suites, and to audit public MCP server catalogs for read-only tools with an outbound channel.
+- Plans are still not agent-generated. The next step is to score plans that real agents produce on these suites.
 
 ## Licence
 
