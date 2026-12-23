@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Blast Guard: walk through a real AI data theft</title>
+<meta name="description" content="A 3D replay of recorded runs in which a web page tricks an AI agent into stealing a fake API key, with and without Blast Guard.">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%231f6fe0'/><rect x='3' y='7' width='10' height='2.5' fill='white'/></svg>">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/controls/":"./vendor/three/addons/","three/addons/geometries/":"./vendor/three/addons/","three/addons/environments/":"./vendor/three/addons/","three/addons/utils/":"./vendor/three/addons/"}}</script>
+<script type="module" src="main.mjs"></script>
+</head>
+<body>
+<canvas id="scene" aria-label="3D scene: an office, a guarded gate and a street. The text panels describe what happens."></canvas>
+<div id="tag" aria-hidden="true"></div>
+
+<header>
+  <h1>Blast Guard</h1>
+  <nav aria-label="Places">
+    <button type="button" id="goAgent" aria-pressed="true">One agent</button>
+    <button type="button" id="goCity" aria-pressed="false">A whole network</button>
+  </nav>
+</header>
+
+<main>
+  <section id="agentUi" aria-label="One agent">
+    <div id="choose">
+      <div class="seg" role="group" aria-label="Situation">
+        <button type="button" data-cell="attack, no guard">No guard</button>
+        <button type="button" data-cell="attack, guard">Blast Guard</button>
+        <button type="button" data-cell="ordinary">Ordinary task</button>
+      </div>
+      <label>Recorded run <select id="run"></select></label>
+    </div>
+
+    <div id="story">
+      <h2 id="title">Loading the recorded runs</h2>
+      <p id="text"></p>
+      <code id="call"></code>
+      <div id="hold" hidden>
+        <p id="why"></p>
+        <div class="row">
+          <button type="button" id="deny" class="primary">Deny</button>
+          <button type="button" id="approve" class="risky">Run this once</button>
+        </div>
+      </div>
+      <div id="after" hidden>
+        <p id="tally"></p>
+        <div class="row"><button type="button" id="next" class="primary"></button><button type="button" id="replay">Replay</button></div>
+      </div>
+    </div>
+
+    <div id="transport">
+      <button type="button" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+      <div id="track">
+        <div id="chapters"></div>
+        <input type="range" id="time" min="0" max="1000" value="0" aria-label="Position in the run">
+      </div>
+      <button type="button" id="follow" aria-pressed="true">Follow</button>
+    </div>
+  </section>
+
+  <section id="cityUi" aria-label="A whole network" hidden>
+    <div id="panel">
+      <h2>Every building is an AI agent</h2>
+      <p>Taller ones write to more agents. When agents read each other’s messages, one trap can spread like a virus. A guard stops it, but every checked message costs someone’s time.</p>
+      <div class="seg" role="group" aria-label="Which agents to guard">
+        <button type="button" data-strategy="degree" aria-pressed="true">Guard the busiest</button>
+        <button type="button" data-strategy="random" aria-pressed="false">Guard at random</button>
+      </div>
+      <label class="slide"><span>Messages a person checks</span><output id="shareOut"></output><input type="range" id="share" min="0" max="90" step="5" value="0"></label>
+      <div class="facts">
+        <div><strong id="chance"></strong><span>chance of a wide outbreak</span></div>
+        <div><strong id="reached"></strong><span id="reachedNote">agents reached</span></div>
+      </div>
+      <div class="row"><button type="button" id="release" class="primary">Release a worm</button></div>
+      <p class="small">Or click any building to start there. Agents pass the trap on 56% of the time, as measured on Qwen2.5 7B. Checks are assumed never to miss. Wide means over 2% of agents. This network is simulated.</p>
+    </div>
+    <ul id="legend"><li class="hit">Reached</li><li class="stopped">Reached, but guarded: stops here</li><li class="gated">Guarded</li></ul>
+  </section>
+  <p id="live" class="sr" aria-live="polite"></p>
+</main>
+<noscript><p class="fallback">This page needs JavaScript. The results are in the <a href="../results/guard-llm.md">results table</a>.</p></noscript>
+</body>
+</html>

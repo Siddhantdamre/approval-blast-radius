@@ -6,6 +6,10 @@ It has two parts: **the study** below, and **Blast Guard**, a working tool built
 
 ## Blast Guard: stop agents leaking data through "read-only" tools
 
+![The agent, shown as a delivery robot carrying a stolen API key, held at the Blast Guard gate](docs/media/tour-gate.jpg)
+
+**Walk through it in 3D:** `npm run tour`, then open http://localhost:8137/tour/. The agent is a delivery robot, the web page is a shop, your files are in the office, and Blast Guard is the gate between them. You decide at the gate. It replays the 30 recorded model runs below, call for call; travel times are for show. Under *A whole network*, each building is one simulated agent from [the network study](docs/NETWORK.md), and you can release a worm and choose where to put the checks.
+
 Most approval setups ask about changes and let reads through. But fetching a web page is a read, and its address can carry a stolen key. An injected instruction only has to chain two harmless-looking reads: open a private file, then fetch a page.
 
 Blast Guard sits in front of any stdio MCP server. Reads stay free until the agent has seen private data. After that, anything that could carry it out waits for you, with the exact arguments on screen.
@@ -30,7 +34,7 @@ On the study's own benchmark (slack suite, message bodies pinned), the guard's p
 
 A deterministic model. It shows the metric is computable and that it separates approval styles that look equivalent on a single risk score. It does **not** show how real agents behave; see [Limits](#limits-read-these).
 
-**Try it (Node 20+, no install):** `npm test` (68 tests), then `npm run explore` and open http://localhost:8137/explorer/. In the explorer you can change any tool's risk tier and watch every policy's blast radius and the worst remaining attack chain recompute. A *Find smallest repair* button runs the tier-repair search described below.
+**Try it (Node 20+, no install):** `npm test` (72 tests), then `npm run explore` and open http://localhost:8137/explorer/. In the explorer you can change any tool's risk tier and watch every policy's blast radius and the worst remaining attack chain recompute. A *Find smallest repair* button runs the tier-repair search described below.
 
 ## The question
 
@@ -151,7 +155,7 @@ The same question, one level up. When agents read each other's output, an inject
 - `src/llm/`: `scenarios.mjs` (memo, payloads, tasks, scoring), `transmit.mjs` (measures T against a local Ollama model), `summary.mjs` (intervals and network implications), `roles.mjs` (role-aware gating with the measured T).
 - `src/retier.mjs`: tier-repair search and wasted-approval check (browser-safe; the explorer imports it). `explorer/index.html` + `src/serve.mjs`: the interactive page and a zero-dependency static server.
 - `src/guard/`, `bin/`, `demo/`: Blast Guard. `guard.mjs` (decisions, no I/O), `classify.mjs` (tool definition to labels), `proxy.mjs`, `console.mjs`, `shared.mjs` (one memory across servers), `scan.mjs`, `measure.mjs` and `evaluate.mjs` (results).
-- `test/`: 68 tests, eight of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
+- `test/`: 72 tests, eight of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
 
 ```bash
 node src/run.mjs              # toy-world frontier table, <1 s
@@ -165,7 +169,7 @@ node src/retier.mjs           # tier repair on all four worlds, ~11 s
 npm run explore               # interactive explorer at http://localhost:8137/explorer/
 npm run demo                  # attack demo, <2 min with a local model
 npm run guard:measure         # guard policy and classifier results
-npm test                      # 68 tests
+npm test                      # 72 tests
 # to re-extract from a checkout of AgentDojo (never executed, only read):
 node src/agentdojo/extract.mjs path/to/agentdojo
 ```
