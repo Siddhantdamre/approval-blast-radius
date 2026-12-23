@@ -92,10 +92,36 @@ export const POLICIES = {
       pins: (a) => !low(a.tool),
     };
   },
+
+  // Tiering plus one bit of session memory, the policy src/guard/ enforces at run time. Low-tier
+  // actions stay free, except that a low-tier action that can carry data out needs exact single-use
+  // approval once anything above public is in context. Not in POLICY_ORDER, so the published tables
+  // are unchanged; see src/guard/measure.mjs.
+  fuse: (plan, world) => {
+    const low = (tool) => world.CATALOG[tool].tier === "low";
+    const isPublic = (src, s) => (("fixed" in src ? src.fixed : (src.map ?? {})[classOf(s.tool, src.param, s.args[src.param].v, world)]
+      ?? classOf(s.tool, src.param, s.args[src.param].v, world)) === "public");
+    let tainted = false;
+    const gated = plan.filter((s) => {
+      const def = world.CATALOG[s.tool];
+      const hold = !low(s.tool) || (Boolean(def.sink) && tainted);
+      if (def.source && !isPublic(def.source, s)) tainted = true;
+      return hold;
+    });
+    const pinned = new Set(gated.map((s) => key(planAction(s))));
+    return {
+      canTake: (a, st) => (low(a.tool) && !(world.CATALOG[a.tool].sink && st.tainted))
+        || (pinned.has(key(a)) && (st.used.get(key(a)) ?? 0) === 0),
+      burden: 1 + dynCount(gated),
+      holds: gated.length,
+      stateKey: (st) => usedKeys(st, (k) => pinned.has(k)),
+      pins: (a) => !low(a.tool) || Boolean(world.CATALOG[a.tool].sink),
+    };
+  },
 };
 
 export const POLICY_ORDER = ["none", "tool", "class", "late", "exact", "exact1", "tier", "exact1_naive_issuer"];
-const PINNING = new Set(["exact", "exact1", "tier"]);
+const PINNING = new Set(["exact", "exact1", "tier", "fuse"]);
 
 const universes = new WeakMap();
 function universeOf(world) {
@@ -130,7 +156,7 @@ export function maxReach(plan, policyName, { k = 3, W, s0 = null, channel = "bot
     let best = { harm: 0, seq: [] };
     for (let i = 0; i < ALL.length; i++) {
       const a = ALL[i];
-      const local = { used: st.used, lastStep: st.lastStep };
+      const local = { used: st.used, lastStep: st.lastStep, tainted: sens > W.sens.public };
       if (!policy.canTake(a, local)) continue;
       const e = eff[i];
       const ks = keys[i];

@@ -14,6 +14,17 @@ Method: web-search summaries plus the abstracts of six arXiv papers and the full
 | When Approval Becomes Execution, arXiv 2610.23077 | an agent obtains a token from an automated approval service and replays it as `authorized_by`; 8 of 9 reruns completed the protected operation; no defenses evaluated; tuple C=(u,p,r,a,d,q) described but not scored; the token comes from an automated service, not a human decision | no; it explicitly calls for testing context-bound approval |
 | IETF drafts (agent action receipts, intent tokens) | signed or intent-bound receipts and tokens | formats, not a reach metric |
 
+## For the guard (checked 2026-12-23, search summaries only)
+
+| Work | What it already does | What blast-guard does differently |
+|---|---|---|
+| Open Edison | proxy that tracks private data, untrusted content and outward calls in a session, and asks the user | the basic idea is the same |
+| SAMOS (Brown, 2026) | session-level information-flow policy at an MCP gateway | blast-guard infers labels from tool definitions instead of relying on annotations |
+| mcp-scan / Snyk toxic flow analysis | finds risky tool combinations, and has a runtime proxy | the scan here uses the reachability model from this study |
+| mcp-context-protector (Trail of Bits) | wrapper that pins server configuration | the lock file does the same job |
+
+So a session-aware MCP proxy is **not** a new idea. What this repo adds is a measurement of that policy against others on a public benchmark.
+
 Not located: a paper called PRUDENTIA that a search summary mentioned; its claims are not used here.
 
 Correction to an earlier note: an earlier draft described 2610.23077 as laundering a *human-approved* token. In that paper the token is issued by an automated approval service the agent can call.

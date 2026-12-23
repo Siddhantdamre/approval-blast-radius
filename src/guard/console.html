@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blast Guard</title>
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#17211e;--soft:#5a6964;--line:#d8dfdc;--stop:#b3261e;--stop-bg:#fdeeec;--go:#176b4d;--go-bg:#e6f3ed;--hot:#8a5300;--hot-bg:#fff3dc}
+@media(prefers-color-scheme:dark){:root{--bg:#111715;--card:#1a2220;--ink:#e6edea;--soft:#9aaaa4;--line:#2e3a36;--stop:#ff9c92;--stop-bg:#3a1f1c;--go:#7ed6ae;--go-bg:#17332a;--hot:#f3c06b;--hot-bg:#382b13}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:820px;margin:0 auto;padding:28px 18px 60px}h1{font-size:20px;margin:0}h2{font-size:15px;margin:32px 0 10px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#mood{padding:5px 12px;border-radius:6px;font-weight:600;font-size:14px;background:var(--go-bg);color:var(--go)}#mood.hot{background:var(--hot-bg);color:var(--hot)}#mood.off{background:var(--stop-bg);color:var(--stop)}
+#explain{color:var(--soft);margin:8px 0 0;max-width:62ch}
+.hold{background:var(--card);border:2px solid var(--stop);border-radius:10px;padding:18px;margin-bottom:14px}
+.hold h3{margin:0;font-size:18px;overflow-wrap:anywhere}.hold p{margin:6px 0 12px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:12px;margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 ui-monospace,Consolas,monospace;max-height:320px;overflow:auto}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}button{font:600 15px system-ui;padding:10px 18px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;min-height:44px}
+button.deny{background:var(--stop);border-color:var(--stop);color:var(--card)}button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}.left{color:var(--soft);font-size:14px}
+.empty{color:var(--soft);background:var(--card);border:1px dashed var(--line);border-radius:10px;padding:18px}
+ol{list-style:none;margin:0;padding:0}li{display:grid;grid-template-columns:88px 1fr;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.v{font-weight:600;font-size:14px}.passed,.approved{color:var(--go)}.held{color:var(--hot)}.denied,.expired,.cancelled{color:var(--stop)}
+li b{overflow-wrap:anywhere}li code{display:block;color:var(--soft);font:13px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+</style></head><body><main>
+<header><h1>Blast Guard</h1><span id="mood" role="status">Connecting</span></header><p id="explain"></p>
+<h2>Waiting for you</h2><div id="holds" aria-live="assertive"></div><h2>What the agent did</h2><ol id="log"></ol></main>
+<script>
+const key=location.hash.slice(1),$=(i)=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+// Show invisible and direction-changing characters, so an argument cannot look like something else.
+const show=(v,n)=>JSON.stringify(v,null,n).replace(/[\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
+const api=(p,o={})=>fetch(p,{...o,headers:{"x-guard-key":key}});let sig="",last=-1;
+async function decide(id,approve){for(const b of document.querySelectorAll("button"))b.disabled=true;sig="";try{draw(await(await api("/decide",{method:"POST",body:JSON.stringify({id,approve})})).json())}catch{poll(true)}}
+function draw(s){
+ const m=$("mood");m.className=s.tainted?"hot":"";m.textContent=s.tainted?"Private data in session":"No private data yet";
+ $("explain").textContent=s.tainted?"The agent has read private data through "+s.tainted+". From now on, "+(s.policy==="fuse"?"anything that could carry it out waits for you.":"only changes wait for you; this policy does not watch reads."):"Reads pass freely. Changes wait for you. Once the agent reads private data, requests to outside addresses will wait too.";
+ const now=s.held.map(h=>h.id).join()+"|"+s.events.length;
+ for(const h of s.held){const t=document.querySelector('[data-left="'+h.id+'"]');if(t)t.textContent="Denied automatically in "+Math.ceil(h.leftMs/1000)+" s"}
+ document.title=(s.held.length?"("+s.held.length+") ":"")+"Blast Guard";if(now===sig)return;sig=now;
+ const H=$("holds");H.replaceChildren();if(!s.held.length)H.append(el("div","empty","Nothing is waiting."));
+ for(const h of s.held){const c=el("section","hold");c.append(el("h3","",h.tool),el("p","",h.why),el("pre","",show(h.args,2)));
+  const r=el("div","row"),d=el("button","deny","Deny"),a=el("button","","Run this once"),t=el("span","left","");t.dataset.left=h.id;d.onclick=()=>decide(h.id,false);a.onclick=()=>decide(h.id,true);r.append(d,a,t);c.append(r);H.append(c)}
+ const L=$("log");L.replaceChildren();if(!s.events.length)L.append(el("li","","No calls yet."));
+ for(const e of [...s.events].reverse()){const li=el("li"),b=el("div");const a=show(e.args);b.append(el("b","",e.tool),el("code","",a.length>240?a.slice(0,240)+"…":a));li.append(el("span","v "+e.verdict,e.verdict[0].toUpperCase()+e.verdict.slice(1)),b);L.append(li)}
+}
+async function poll(once){try{const r=await api("/state");if(r.status===401)throw Error("This link is missing its key. Use the full address the guard printed.");draw(await r.json())}catch(e){const m=$("mood");m.className="off";m.textContent="Not connected";$("explain").textContent=e.message.startsWith("This link")?e.message:"The guarded session has ended, or the guard stopped.";$("holds").replaceChildren(el("div","empty","Nothing is waiting."));document.title="Blast Guard";sig=""}if(!once)setTimeout(poll,600)}
+poll();
+</script></body></html>

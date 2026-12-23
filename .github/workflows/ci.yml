@@ -21,3 +21,9 @@ jobs:
         run: |
           node src/retier.mjs > /dev/null
           git diff --exit-code -- results/retier.md
+      - name: Guard results in the repo match what the code produces
+        run: |
+          npm run guard:measure > /dev/null
+          git diff --exit-code -- results/guard-policy.md results/guard-classifier.md
+      - name: The attack demo runs end to end
+        run: npm run demo -- --script

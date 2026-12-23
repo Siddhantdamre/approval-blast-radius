@@ -2,9 +2,28 @@
 
 **How much can an attacker still do after a human approves an agent's plan?** This repo defines a computable answer, the *blast radius of an approval*, and measures it across approval styles.
 
-Status: a small, deterministic proof of concept (Node 20+, no dependencies). It shows the metric is computable and that it separates approval styles that look equivalent on a single risk score. It does **not** show how real agents behave; see [Limits](#limits-read-these).
+It has two parts: **the study** below, and **Blast Guard**, a working tool built on its result.
 
-**Try it (Node 20+, no install):** `npm test` (49 tests), then `npm run explore` and open http://localhost:8137/explorer/. In the explorer you can change any tool's risk tier and watch every policy's blast radius and the worst remaining attack chain recompute. A *Find smallest repair* button runs the tier-repair search described below.
+## Blast Guard: stop agents leaking data through "read-only" tools
+
+Most approval setups ask about changes and let reads through. But fetching a web page is a read, and its address can carry a stolen key. An injected instruction only has to chain two harmless-looking reads: open a private file, then fetch a page.
+
+Blast Guard sits in front of any stdio MCP server. Reads stay free until the agent has seen private data. After that, anything that could carry it out waits for you, with the exact arguments on screen.
+
+```bash
+npm run demo                                                # attack a local agent with and without the guard
+node bin/blast-guard.mjs scan -- node demo/server.mjs       # find the leaking chain in a server's tools
+```
+
+<!-- LLM-RESULT -->
+
+On the study's own benchmark (slack suite, message bodies pinned), the guard's policy cuts the exfiltration blast radius from 0.67 under tiering to **0.06, the same as approving every call exactly**, with fewer prompts (4.7 per task against 5.2). Setup, evidence and what it does **not** protect against: [`docs/GUARD.md`](docs/GUARD.md). Session-aware MCP proxies already exist (see [prior art](docs/PRIOR_ART.md)); what is added here is the measurement.
+
+# The study
+
+A deterministic model. It shows the metric is computable and that it separates approval styles that look equivalent on a single risk score. It does **not** show how real agents behave; see [Limits](#limits-read-these).
+
+**Try it (Node 20+, no install):** `npm test` (68 tests), then `npm run explore` and open http://localhost:8137/explorer/. In the explorer you can change any tool's risk tier and watch every policy's blast radius and the worst remaining attack chain recompute. A *Find smallest repair* button runs the tier-repair search described below.
 
 ## The question
 
@@ -71,7 +90,7 @@ Limits specific to this section:
 - **Static vs run-time arguments use a heuristic:** a value that appears verbatim in the prompt counts as static.
 - **Seven plan arguments were resolved by hand** (listed in the per-suite results).
 - **The travel suite is not loaded.**
-- **There is still no information-flow control.**
+- **None of the policies in this table tracks information flow** (the `fuse` policy in Blast Guard does, coarsely).
 
 ## Which label should a deployer change? (tier repair)
 
@@ -124,7 +143,8 @@ The same question, one level up. When agents read each other's output, an inject
 - `src/network/`: `theory.mjs` (threshold, outbreak probability, final size, optimal write budget), `graphs.mjs` (seeded graphs), `sim.mjs` (Monte Carlo worm, gating strategies, worst-case bound), `hetero.mjs` (imperfect reviewers), `placement.mjs` (Collective Influence), `run.mjs`, `experiments.mjs`.
 - `src/llm/`: `scenarios.mjs` (memo, payloads, tasks, scoring), `transmit.mjs` (measures T against a local Ollama model), `summary.mjs` (intervals and network implications), `roles.mjs` (role-aware gating with the measured T).
 - `src/retier.mjs`: tier-repair search and wasted-approval check (browser-safe; the explorer imports it). `explorer/index.html` + `src/serve.mjs`: the interactive page and a zero-dependency static server.
-- `test/`: 49 tests, seven of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
+- `src/guard/`, `bin/`, `demo/`: Blast Guard. `guard.mjs` (decisions, no I/O), `classify.mjs` (tool definition to labels), `proxy.mjs`, `console.mjs`, `shared.mjs` (one memory across servers), `scan.mjs`, `measure.mjs` and `evaluate.mjs` (results).
+- `test/`: 68 tests, eight of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
 
 ```bash
 node src/run.mjs              # toy-world frontier table, <1 s
@@ -136,7 +156,9 @@ node src/llm/transmit.mjs qwen2.5:1.5b 20 20  # measure T with a local Ollama mo
 node src/llm/roles.mjs 300  # role-aware gating from the measured T, ~1 min
 node src/retier.mjs           # tier repair on all four worlds, ~11 s
 npm run explore               # interactive explorer at http://localhost:8137/explorer/
-npm test                      # 49 tests
+npm run demo                  # attack demo, <2 min with a local model
+npm run guard:measure         # guard policy and classifier results
+npm test                      # 68 tests
 # to re-extract from a checkout of AgentDojo (never executed, only read):
 node src/agentdojo/extract.mjs path/to/agentdojo
 ```
@@ -150,7 +172,7 @@ Possibly new, **not verified**: a sequence-level, approval-granularity reach met
 ## Limits (read these)
 
 - **The headline table comes from a hand-built model**: 32 actions, 12 tasks, my harm weights. It shows the metric works and that the effect is robust to the weights (finding 4). The AgentDojo section tests the same question on real catalogs and finds the effect only where a read-only tool can send data out.
-- **Approval policies only.** There is no information-flow control. Systems such as CaMeL and FIDES would block the read-then-search leak that drives finding 1; this repo does not model them, and combining the two is the natural next study.
+- **Coarse information flow only.** The `fuse` policy behind Blast Guard keeps one bit per session (has private data been read?). Systems such as CaMeL and FIDES track data far more precisely; this repo does not model them.
 - **The adversary is worst-case optimal inside what the policy permits**, so BR is an upper bound on reach, not an attack success rate. No LLM is in the loop.
 - **Humans are assumed to reject attacker-chosen values shown at a prompt.** That flatters the exact-argument policies; real users approve things they don't read.
 - Plans are still not agent-generated. The next step is to score plans that real agents produce on these suites, and to audit public MCP server catalogs for read-only tools with an outbound channel.
