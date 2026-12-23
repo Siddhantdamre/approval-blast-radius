@@ -41,11 +41,16 @@ Put `blast-guard guard` in front of the server's command in your MCP client's co
 - On Windows, start npx servers with `cmd /c npx ...` after the `--`.
 - `scan --lock lock.json`, then `guard --lock lock.json`, makes the guard always ask about tools whose definition has changed since you checked them.
 - `--log file` records every decision. Arguments are stored as a fingerprint, because they may contain the secret.
+- After you refuse three requests that could carry data out, the guard stops asking and blocks further ones until you restart the session. Otherwise an injected agent could keep asking until someone slips. Each guard counts its own refusals, so with several servers the total can be higher. Changes, such as sending an email, are still offered to you.
 - A held call is denied after 45 seconds. Change it with `--timeout`, but keep it below your client's own limit.
 
 ## Why approvals cannot be replayed
 
 There is no approval token. The guard holds the original call, shows you its exact arguments, and forwards that same message once. An identical second call needs its own approval.
+
+## Why this rule
+
+It is the least you can be asked. Given the same labels, every rule that never lets private data out unasked asks at least wherever this one does. Proof: [`paper/one-bit.tex`](../paper/one-bit.tex). Brute-force checks: [`results/theory.md`](../results/theory.md).
 
 ## How well does it work?
 

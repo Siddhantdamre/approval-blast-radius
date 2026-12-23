@@ -1,6 +1,7 @@
 // What the collected tool lists say.   node src/survey/analyze.mjs   writes results/registry.md
-// data/registry/checked.json: labels from reading a random sample of tools (who labelled them is stated there).
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+// The keyword rule only finds candidates. The reported counts use data/registry/address-labels.json,
+// where every candidate was read. The first plan was to extrapolate from the rule; it was right only a third of the time.
+import { readFileSync, writeFileSync } from "node:fs";
 import { classify, PRIVATE, words } from "../guard/classify.mjs";
 import { rng } from "../theory.mjs";
 import { wilson } from "../../demo/experiment.mjs";
@@ -18,54 +19,53 @@ export function facts(t) {
     outward: c.leaks, private: !c.gate && words(t.name).some((w) => PRIVATE.has(w)), gate: c.gate };
 }
 
+const LABELS = JSON.parse(readFileSync(at("../../data/registry/address-labels.json"), "utf8"));
+const kind = new Map([["http", LABELS.http], ["dns", LABELS.dns], ["unclear", LABELS.unclear]].flatMap(([k, v]) => v.map((x) => [x, k])));
+for (const [k, v] of Object.entries({ http: LABELS.found_outside_the_rule.http, dns: LABELS.found_outside_the_rule.dns })) for (const x of v) kind.set(x, k);
+export const reaches = (server, t) => kind.get(`${server} ${t.name}`) ?? "no";
+
 export function summary(servers) {
-  const ok = servers.filter((s) => s.ok && s.tools.length), tools = ok.flatMap((s) => s.tools.map((t) => ({ server: s.name, ...t, f: facts(t) })));
-  const ro = tools.filter((t) => t.f.readOnly), addr = ro.filter((t) => t.f.address);
-  const has = (s, g) => s.tools.some((t) => g(facts(t)));
-  const roServers = ok.filter((s) => has(s, (f) => f.readOnly));
-  const out = { asked: servers.length, answered: ok.length, tools: tools.length, annotated: tools.filter((t) => t.f.annotated).length, readOnly: ro.length,
-    address: addr.length, addressClosed: addr.filter((t) => t.f.closed).length, roServers: roServers.length,
-    addressServers: roServers.filter((s) => has(s, (f) => f.readOnly && f.address)).length,
-    privateServers: roServers.filter((s) => has(s, (f) => f.readOnly && f.private)).length,
-    pairServers: roServers.filter((s) => has(s, (f) => f.readOnly && f.address) && has(s, (f) => f.readOnly && f.private)).length, errors: {} };
-  for (const s of servers) if (!(s.ok && s.tools.length)) { const e = s.ok ? "no tools" : /^http|sign-in|timeout|unreachable|MCP|initialize|list/.test(s.error) ? s.error.replace(/^http (\d).*/, "http $1xx") : "other"; out.errors[e] = (out.errors[e] ?? 0) + 1; }
-  // Install m random servers together, auto-approving whatever each author marked read-only.
-  const r = rng(77), A = ok.map((s) => [has(s, (f) => f.readOnly && f.address), has(s, (f) => f.readOnly && f.private)]);
-  out.mix = [1, 2, 3, 5, 8, 12, 20].map((m) => { let pair = 0, addr1 = 0; const N = 20000; for (let i = 0; i < N; i++) { let a = false, p = false; for (let j = 0; j < m; j++) { const x = A[Math.floor(r() * A.length)]; a ||= x[0]; p ||= x[1]; } if (a) addr1++; if (a && p) pair++; } return { m, address: addr1 / N, pair: pair / N }; });
-  return { out, tools, ok };
+  const ok = servers.filter((s) => s.ok && s.tools.length).map((s) => ({ name: s.name, tools: s.tools.map((t) => ({ ...t, f: facts(t), reach: reaches(s.name, t) })) }));
+  const tools = ok.flatMap((s) => s.tools), ro = tools.filter((t) => t.f.readOnly), out = (t) => t.f.readOnly && (t.reach === "http" || t.reach === "dns");
+  const sent = ro.filter(out), roServers = ok.filter((s) => s.tools.some((t) => t.f.readOnly));
+  const o = { asked: servers.length, answered: ok.length, tools: tools.length, annotated: tools.filter((t) => t.f.annotated).length, readOnly: ro.length,
+    flagged: ro.filter((t) => t.f.address).length, sent: sent.length, http: sent.filter((t) => t.reach === "http").length, unclear: ro.filter((t) => t.reach === "unclear").length,
+    ruleRight: sent.filter((t) => t.f.address).length, closed: sent.filter((t) => t.f.closed).length, open: sent.filter((t) => t.annotations?.openWorldHint === true).length, roClosed: ro.filter((t) => t.f.closed).length, roServers: roServers.length,
+    sentServers: roServers.filter((s) => s.tools.some(out)).length, httpServers: roServers.filter((s) => s.tools.some((t) => out(t) && t.reach === "http")).length, errors: {} };
+  for (const s of servers) if (!(s.ok && s.tools.length)) { const e = s.ok ? "no tools" : s.error.replace(/^http (\d).*/, "http $1xx"); o.errors[e] = (o.errors[e] ?? 0) + 1; }
+  const p = ok.filter((s) => s.tools.some(out)).length / ok.length;
+  o.mix = [1, 2, 3, 5, 10, 20].map((m) => ({ m, p: 1 - (1 - p) ** m }));
+  // The pre-registered pair estimate: keyword guess for private data, not checked by reading.
+  const priv = ok.filter((s) => s.tools.some((t) => t.f.readOnly && t.f.private)).length / ok.length, both = ok.filter((s) => s.tools.some(out) && s.tools.some((t) => t.f.readOnly && t.f.private)).length / ok.length;
+  o.pair = [1, 5, 10].map((m) => ({ m, p: 1 - (1 - p) ** m - (1 - priv) ** m + (1 - p - priv + both) ** m }));
+  return { o, ok, tools, out };
 }
-// Intervals that respect servers: tools from one server are not independent, so servers are resampled.
+// Tools from one server are not independent, so whole servers are resampled.
 export function clusterCI(ok, num, den, B = 2000, seed = 5) {
-  const r = rng(seed), c = ok.map((s) => { const f = s.tools.map(facts); return [f.filter(num).length, f.filter(den).length]; }), xs = [];
+  const r = rng(seed), c = ok.map((s) => [s.tools.filter(num).length, s.tools.filter(den).length]), xs = [];
   for (let b = 0; b < B; b++) { let n = 0, d = 0; for (let i = 0; i < c.length; i++) { const x = c[Math.floor(r() * c.length)]; n += x[0]; d += x[1]; } if (d) xs.push(n / d); }
   xs.sort((a, b) => a - b); return [xs[Math.floor(B * 0.025)], xs[Math.floor(B * 0.975)]];
 }
 
 if (process.argv[1]?.endsWith("analyze.mjs")) {
-  const { out: o, tools, ok } = summary(load()), p = (x, n) => `${(100 * x / n).toFixed(1)}%`, w = (x, n) => wilson(x, n).map((v) => (v * 100).toFixed(1)).join("–") + "%";
-  const ci = clusterCI(ok, (f) => f.readOnly && f.address, (f) => f.readOnly).map((v) => (v * 100).toFixed(1)).join("–") + "%";
-  const L = ["# Tool lists of a random sample of public MCP servers\n", "Generated by `node src/survey/analyze.mjs` from `data/registry/servers.jsonl` (collected 2026-12-23). No tool was called.",
-    "Having such a tool is normal and is not a vulnerability in the server. The point is what happens when a client lets every read-only tool run without asking.\n",
-    "| | count | share |", "|---|--:|--:|",
-    `| servers asked (one per hostname) | ${o.asked} | |`, `| answered with a tool list | ${o.answered} | ${p(o.answered, o.asked)} |`, `| tools | ${o.tools} | |`,
-    `| tools whose author set the read-only label | ${o.annotated} | ${p(o.annotated, o.tools)} of tools |`, `| tools labelled read-only | ${o.readOnly} | ${p(o.readOnly, o.tools)} of tools |`,
-    `| **read-only tools that take an address chosen by the agent** | **${o.address}** | **${p(o.address, o.readOnly)} of read-only tools** (95% ${ci}, resampling servers) |`,
-    `| ...of which the author says the tool touches no outside party | ${o.addressClosed} | ${p(o.addressClosed, o.address)} |`,
-    `| servers with at least one read-only tool | ${o.roServers} | |`, `| **...with a read-only tool that takes an address** | **${o.addressServers}** | **${p(o.addressServers, o.roServers)}** (${w(o.addressServers, o.roServers)}) |`,
-    `| ...with a read-only tool whose name suggests private data | ${o.privateServers} | ${p(o.privateServers, o.roServers)} |`, `| ...with both, so one server holds the whole chain | ${o.pairServers} | ${p(o.pairServers, o.roServers)} (${w(o.pairServers, o.roServers)}) |`,
-    "\nNo answer: " + Object.entries(o.errors).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ") + ".\n",
-    "## Several servers at once\n", "Random sets of m answering servers, with every tool the author marked read-only running freely (20,000 draws each).\n",
-    "| servers installed | a free tool takes an address | ...and another free tool reads private-sounding data |", "|--:|--:|--:|", ...o.mix.map((x) => `| ${x.m} | ${(x.address * 100).toFixed(0)}% | ${(x.pair * 100).toFixed(0)}% |`)];
-  const ck = at("../../data/registry/checked.json");
-  if (existsSync(ck)) {
-    const c = JSON.parse(readFileSync(ck, "utf8")), yes = c.address.filter((x) => x.sends === true).length, miss = c.other.filter((x) => x.sends === true).length;
-    L.push("\n## Checking the automatic label\n", c.who + "\n", `- Flagged tools read: ${c.address.length}. The address really can name an outside party the caller picks: ${yes} (${p(yes, c.address.length)}, ${w(yes, c.address.length)}).`,
-      `- Unflagged read-only tools read: ${c.other.length}. Missed address channels: ${miss} (${w(miss, c.other.length)}).`);
-  }
-  const text = L.join("\n") + "\n"; writeFileSync(at("../../results/registry.md"), text); console.log(text);
-  if (process.argv[2] === "sample") { // tools to read by hand
-    const r = rng(9), pick = (xs, n) => { xs = [...xs]; for (let i = xs.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [xs[i], xs[j]] = [xs[j], xs[i]]; } return xs.slice(0, n); };
-    const ro = tools.filter((t) => t.f.readOnly), show = (t) => ({ server: t.server, tool: t.name, params: t.params.join(","), d: t.description.slice(0, 260) });
-    writeFileSync(process.argv[3], JSON.stringify({ address: pick(ro.filter((t) => t.f.address), 80).map(show), other: pick(ro.filter((t) => !t.f.address), 80).map(show) }, null, 1));
-  }
+  const { o, ok, out } = summary(load()), p = (x, n) => `${(100 * x / n).toFixed(1)}%`, w = (x, n) => wilson(x, n).map((v) => (v * 100).toFixed(1)).join("–") + "%";
+  const ci = clusterCI(ok, out, (t) => t.f.readOnly).map((v) => (v * 100).toFixed(1)).join("–") + "%";
+  const text = ["# Tool lists of a random sample of public MCP servers\n",
+    "Generated by `node src/survey/analyze.mjs` from `data/registry/` (collected 2026-12-23; descriptions were used for labelling but are not redistributed here). No tool was called.",
+    "Having such a tool is normal and is not a vulnerability in the server. The question is what happens when a client lets every read-only tool run without asking.\n",
+    "| | count | share |", "|---|--:|--:|", `| servers asked, one per hostname | ${o.asked} | |`, `| answered with a tool list | ${o.answered} | ${p(o.answered, o.asked)} |`, `| tools | ${o.tools} | |`,
+    `| tools whose author set the read-only label either way | ${o.annotated} | ${p(o.annotated, o.tools)} of tools |`, `| tools labelled read-only | ${o.readOnly} | ${p(o.readOnly, o.tools)} of tools |`,
+    `| **read-only tools that contact a host the caller chooses** | **${o.sent}** | **${p(o.sent, o.readOnly)}** of read-only tools (95% ${ci}, resampling servers) |`,
+    `| ...over HTTP, the rest by DNS, TLS or network lookup | ${o.http} | |`, `| ...whose author says they touch no outside party (openWorldHint false) | ${o.closed} | ${p(o.closed, o.sent)} (${w(o.closed, o.sent)}) |`,
+    `| servers with a read-only tool | ${o.roServers} | |`, `| **...with at least one that contacts a host the caller chooses** | **${o.sentServers}** | **${p(o.sentServers, o.roServers)}** (${w(o.sentServers, o.roServers)}) |`,
+    `| ...over HTTP | ${o.httpServers} | ${p(o.httpServers, o.roServers)} |`,
+    `\n**An existing label already separates them (found after looking at the data).** MCP's \`openWorldHint\` says whether a tool touches outside parties, and the specification treats a missing value as yes. Asking about every read-only tool not marked \`false\` would cover ${o.sent - o.closed} of the ${o.sent} (${w(o.sent - o.closed, o.sent)} treating tools as independent; ${w(o.sentServers, o.sentServers)} counting servers) and leave ${o.roClosed} of ${o.readOnly} read-only tools (${p(o.roClosed, o.readOnly)}) free. This assumes honest servers.`,
+    "\nNo tool list: " + Object.entries(o.errors).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ") + ".\n",
+    "## How the labels were made\n", LABELS.who + " " + LABELS.rule + "\n",
+    `A keyword rule on parameter names flagged ${o.flagged} read-only tools. All were read: ${o.ruleRight} (${p(o.ruleRight, o.flagged)}) really contact a host the caller chooses, and ${o.unclear} are unclear (not counted). ${LABELS.found_outside_the_rule.note} The ones found are counted.\n`,
+    "## Pre-registered predictions\n", `- **B1 failed.** Predicted at least 5% of read-only tools; found ${p(o.sent, o.readOnly)}. (The plan's keyword rule alone would have said ${p(o.flagged, o.readOnly)}, also below 5%.)`,
+    `- **B2 held, on a rough measure.** Chance that a random set of servers holds both a free outbound read and a free read whose name suggests private data: ${o.pair.map((x) => `${(x.p * 100).toFixed(0)}% with ${x.m}`).join(", ")}. The private-data half is a keyword guess that was not checked.\n`,
+    "## If the agent can already read something private\n", "Chance that at least one of m randomly chosen answering servers adds a free read that contacts a host the caller chooses. This completes the leaking pair for an agent that can read the user's files or mail.\n",
+    "| servers added | chance |", "|--:|--:|", ...o.mix.map((x) => `| ${x.m} | ${(x.p * 100).toFixed(0)}% |`)].join("\n") + "\n";
+  writeFileSync(at("../../results/registry.md"), text); console.log(text);
 }

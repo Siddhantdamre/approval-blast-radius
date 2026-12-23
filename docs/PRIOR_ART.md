@@ -25,6 +25,18 @@ Method: web-search summaries plus the abstracts of six arXiv papers and the full
 
 So a session-aware MCP proxy is **not** a new idea. What this repo adds is a measurement of that policy against others on a public benchmark.
 
-Not located: a paper called PRUDENTIA that a search summary mentioned; its claims are not used here.
+## For the one-bit paper (checked 2026-12-23)
+
+Abstracts read for all; the pages marked * were read further, partly through a page summariser.
+
+| Work | What it already does | What is different here |
+|---|---|---|
+| High-water mark (ADEPT-50, 1969), Chinese Wall (1989), security automata (2000) | the mechanism: a label that rises with what was read, and rules that watch a run | counting how often a person must be asked |
+| Silent Egress, arXiv 2602.22450 | URL leak on the same Qwen2.5 7B, probability 0.89 in 480 runs; splitting the secret beats simple filters | our no-guard runs replicate it on a small scale; we compare approval rules |
+| Parasites in the Toolchain*, arXiv 2509.06572 | 12,230 tools on 1,360 servers; ordinary tools combine into leaks | we measure what the read-only label lets through; it reports no annotation counts in what we read |
+| APPA*, arXiv 2607.24625 | session labels at a tool gateway, with recovery | no proof of fewest prompts found |
+| Optimizing Agent Planning for Security and Autonomy* (the PRUDENTIA paper), arXiv 2602.11416 | measures and lowers human approvals | measured, not proven minimal |
+| Agents Rule of Two* (Meta), lethal trifecta (Willison) | the risky combination, and supervision when all three parts are present | which calls to ask about, and how many |
+| MCP blog on tool annotations*, 2026-03-16 | says risk is a property of the session; mentions the idea of requiring approval once tainted | gives no usage counts; we measured them |
 
 Correction to an earlier note: an earlier draft described 2610.23077 as laundering a *human-approved* token. In that paper the token is issued by an automated approval service the agent can call.

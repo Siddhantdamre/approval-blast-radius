@@ -1,6 +1,7 @@
 // Ask public MCP servers for their tool lists. No tool is ever called.
 //   node src/survey/collect.mjs <registry.json> [draws]
 // registry.json: every "latest" entry from https://registry.modelcontextprotocol.io/v0/servers
+// The published copy has the descriptions removed: they are other people's text.
 // One server per hostname, hostnames shuffled with a fixed seed. Resumable.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { rng } from "../theory.mjs";
