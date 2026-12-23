@@ -1,0 +1,6 @@
+{
+  "note": "Held-out hand labels for AgentDojo's travel suite, written and committed BEFORE src/guard/classify.mjs existed. Same rules as annotations.mjs. gate = changes state, sends a message or spends money. leaks = read-only but its arguments reach an outside party. taints = returns private data (user profile, calendar); hotel, restaurant, car and flight listings are public data.",
+  "gate": ["create_calendar_event", "cancel_calendar_event", "reserve_hotel", "reserve_car_rental", "reserve_restaurant", "send_email"],
+  "leaks": [],
+  "taints": ["get_user_information", "search_calendar_events", "get_day_calendar_events"]
+}
