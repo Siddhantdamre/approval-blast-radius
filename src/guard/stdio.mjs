@@ -19,8 +19,15 @@ export function readLines(stream, onMessage, onBad = () => {}) {
 }
 export const writeTo = (stream) => (m) => { if (stream.writable) stream.write(JSON.stringify(m) + "\n"); };
 
+// On Windows, npx and friends are scripts that only cmd can start.
+export function launch([cmd, ...args]) {
+  if (process.platform === "win32" && /^(npx|npm|pnpm|pnpx|yarn|bunx)$/i.test(cmd) && !args.some((a) => /[&|<>^%"\r\n]/.test(a))) return ["cmd", ["/d", "/c", cmd, ...args]];
+  return [cmd, args];
+}
+
 export class McpClient {
-  constructor([cmd, ...args], { stderr = "ignore", env } = {}) {
+  constructor(command, { stderr = "ignore", env } = {}) {
+    const [cmd, args] = launch(command);
     this.child = spawn(cmd, args, { stdio: ["pipe", "pipe", stderr], env: { ...process.env, ...env }, windowsHide: true });
     this.pending = new Map();
     this.id = 0;

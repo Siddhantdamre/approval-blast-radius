@@ -1,43 +1,101 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blast Guard</title>
 <style>
-:root{--bg:#f4f6f5;--card:#fff;--ink:#17211e;--soft:#5a6964;--line:#d8dfdc;--stop:#b3261e;--stop-bg:#fdeeec;--go:#176b4d;--go-bg:#e6f3ed;--hot:#8a5300;--hot-bg:#fff3dc}
-@media(prefers-color-scheme:dark){:root{--bg:#111715;--card:#1a2220;--ink:#e6edea;--soft:#9aaaa4;--line:#2e3a36;--stop:#ff9c92;--stop-bg:#3a1f1c;--go:#7ed6ae;--go-bg:#17332a;--hot:#f3c06b;--hot-bg:#382b13}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:820px;margin:0 auto;padding:28px 18px 60px}h1{font-size:20px;margin:0}h2{font-size:15px;margin:32px 0 10px}
-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-#mood{padding:5px 12px;border-radius:6px;font-weight:600;font-size:14px;background:var(--go-bg);color:var(--go)}#mood.hot{background:var(--hot-bg);color:var(--hot)}#mood.off{background:var(--stop-bg);color:var(--stop)}
-#explain{color:var(--soft);margin:8px 0 0;max-width:62ch}
-.hold{background:var(--card);border:2px solid var(--stop);border-radius:10px;padding:18px;margin-bottom:14px}
-.hold h3{margin:0;font-size:18px;overflow-wrap:anywhere}.hold p{margin:6px 0 12px}
-pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:12px;margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 ui-monospace,Consolas,monospace;max-height:320px;overflow:auto}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}button{font:600 15px system-ui;padding:10px 18px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;min-height:44px}
-button.deny{background:var(--stop);border-color:var(--stop);color:var(--card)}button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}.left{color:var(--soft);font-size:14px}
-.empty{color:var(--soft);background:var(--card);border:1px dashed var(--line);border-radius:10px;padding:18px}
-ol{list-style:none;margin:0;padding:0}li{display:grid;grid-template-columns:88px 1fr;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
-.v{font-weight:600;font-size:14px}.passed,.approved{color:var(--go)}.held{color:var(--hot)}.denied,.expired,.cancelled{color:var(--stop)}
-li b{overflow-wrap:anywhere}li code{display:block;color:var(--soft);font:13px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
-</style></head><body><main>
-<header><h1>Blast Guard</h1><span id="mood" role="status">Connecting</span></header><p id="explain"></p>
-<h2>Waiting for you</h2><div id="holds" aria-live="assertive"></div><h2>What the agent did</h2><ol id="log"></ol></main>
+:root{--bg:#eef1f0;--card:#fff;--ink:#14201c;--soft:#56655f;--line:#d3dbd7;--red:#b3261e;--red-bg:#fcebe9;--green:#14634a;--green-bg:#e0f1e9;--amber:#7d4b00;--amber-bg:#fdf0d5;--on-red:#fff;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1513;--card:#18211e;--ink:#e4ebe8;--soft:#9cada6;--line:#2c3934;--red:#ff9a90;--red-bg:#3b1f1c;--green:#7fd8b0;--green-bg:#15332a;--amber:#f2c06d;--amber-bg:#372a12;--on-red:#2a0d0a}}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI",sans-serif}
+.top{background:var(--card);border-bottom:1px solid var(--line)}.top>div{max-width:1120px;margin:0 auto;padding:14px 20px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+h1{font-size:17px;margin:0}h2{font-size:15px;margin:0 0 10px}.grow{flex:1}
+#mood{padding:5px 12px;border-radius:6px;font-weight:600;font-size:14px;background:var(--green-bg);color:var(--green)}#mood.hot{background:var(--amber-bg);color:var(--amber)}#mood.off{background:var(--red-bg);color:var(--red)}
+main{max-width:1120px;margin:0 auto;padding:24px 20px 60px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;align-items:start}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+button{font:600 15px system-ui,"Segoe UI",sans-serif;padding:9px 16px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;min-height:44px}
+button:hover:not(:disabled){border-color:var(--soft)}button:disabled{opacity:.5;cursor:default}button:focus-visible,summary:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+button.deny{background:var(--red);border-color:var(--red);color:var(--on-red)}button.quiet{font-size:14px;min-height:36px;padding:5px 12px}
+.hold{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:18px;overflow:hidden}.hold.bad{border:2px solid var(--red);order:-1}#holds{display:flex;flex-direction:column}
+.bar{height:5px;background:var(--line)}.bar i{display:block;height:100%;background:var(--amber);transition:width .6s linear}@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+.in{padding:20px 22px}.hold h3{margin:0 0 4px;font-size:22px;line-height:1.3;overflow-wrap:anywhere}.by{margin:0;color:var(--soft);font-size:14px;overflow-wrap:anywhere}
+.note{border-radius:8px;padding:12px 14px;margin:16px 0 0;background:var(--bg)}.note.bad{background:var(--red-bg)}.note.link{background:var(--amber-bg)}.note b{display:block}.note.bad b{color:var(--red)}.note.link b{color:var(--amber)}.note div{overflow-wrap:anywhere}
+dl{margin:16px 0 0;border:1px solid var(--line);border-radius:8px}dl>div{padding:10px 14px}dl>div+div{border-top:1px solid var(--line)}dt{color:var(--soft);font-size:13px}dd{margin:2px 0 0;font:14px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto}
+mark{background:var(--red);color:var(--on-red);border-radius:3px;padding:1px 3px}.host{font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:18px}.left{color:var(--soft);font-size:14px;margin-top:10px}
+.empty,.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}.empty p,.panel p{margin:4px 0 0;color:var(--soft);font-size:15px}.panel+.panel{margin-top:16px}.panel button{margin-top:12px}
+.stopped{background:var(--amber-bg);border-radius:12px;padding:14px 18px;margin-bottom:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}.stopped span{flex:1 1 260px}
+.loghead{display:flex;justify-content:space-between;align-items:center;margin:32px 0 10px}.loghead h2{margin:0}
+ol,ul{list-style:none;margin:0;padding:0}#log{background:var(--card);border:1px solid var(--line);border-radius:12px}#log li+li{border-top:1px solid var(--line)}
+#log summary{display:grid;grid-template-columns:86px minmax(0,1fr) auto;gap:12px;padding:10px 16px;cursor:pointer;list-style:none}#log summary::-webkit-details-marker{display:none}
+.v{font-weight:600;font-size:14px;color:var(--soft)}.v.approved,.v.allowed{color:var(--green)}.v.held{color:var(--amber)}.v.denied,.v.expired,.v.blocked,.v.cancelled{color:var(--red)}
+.what{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.what span{color:var(--soft);font:13px var(--mono);margin-left:8px}.at{color:var(--soft);font-size:13px}
+.more{padding:0 16px 14px 114px;font-size:14px}@media(max-width:560px){.more{padding-left:16px}}.more code{display:block;margin-top:6px;font:13px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--soft);max-height:220px;overflow:auto}
+.sv{padding:8px 0}.sv+.sv{border-top:1px solid var(--line)}.sv summary{cursor:pointer;overflow-wrap:anywhere}.sv small{color:var(--soft)}.sv li{font-size:14px;padding:3px 0;display:flex;justify-content:space-between;gap:10px}.sv li span:first-child{overflow-wrap:anywhere;min-width:0}.sv li span:last-child{color:var(--soft);white-space:nowrap}
+</style></head><body>
+<div class="top"><div><h1>Blast Guard</h1><span id="mood" role="status">Connecting</span><span class="grow"></span><button class="quiet" id="notify" hidden>Notify me when something waits</button></div></div>
+<main><div>
+<div id="stopped"></div><div id="holds" aria-live="assertive"></div>
+<div class="empty" id="empty"><b id="calm"></b><p id="explain"></p></div>
+<div class="loghead"><h2>What the agent did</h2><button class="quiet" id="filter" aria-pressed="false">Only what needed you</button></div><ol id="log"></ol>
+</div><aside>
+<section class="panel"><h2>Servers</h2><div id="servers"></div></section>
+<section class="panel"><h2>Started a new chat?</h2><p>The guard cannot see that. Tell it, and reads run freely again until private data is read. Do not use this in a chat that already read something private.</p><button class="quiet" id="fresh">I started a new chat</button></section>
+</aside></main>
 <script>
 const key=location.hash.slice(1),$=(i)=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
-// Show invisible and direction-changing characters, so an argument cannot look like something else.
-const show=(v,n)=>JSON.stringify(v,null,n).replace(/[\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
-const api=(p,o={})=>fetch(p,{...o,headers:{"x-guard-key":key}});let sig="",last=-1;
-async function decide(id,approve){for(const b of document.querySelectorAll("button"))b.disabled=true;sig="";try{draw(await(await api("/decide",{method:"POST",body:JSON.stringify({id,approve})})).json())}catch{poll(true)}}
+// Show invisible and direction-changing characters, so text cannot look like something else.
+const safe=(s)=>String(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]|\udb40[\udc00-\udfff]/g,c=>[...Array(c.length)].map((_,i)=>"\\u"+c.charCodeAt(i).toString(16).padStart(4,"0")).join(""));
+const say=(v)=>typeof v==="string"?v:JSON.stringify(v,null,2);
+const post=async(p,b={})=>{const r=await fetch(p,{method:"POST",headers:{"x-guard-key":key},body:JSON.stringify(b)});if(![200,409].includes(r.status))throw Error(r.status);return r.json()};
+const cards=new Map(),opened=new Set();let logSig="",svSig="",only=false,state=null,sure=0,firstDraw=true;
+async function act(p,b){try{draw(await post(p,b))}catch{poll(true)}}
+
+// Text with the matching pieces marked and the address's host underlined.
+function rich(box,text,pieces,to){
+ const cut=[...pieces.map(p=>["mark","",p]),...to.map(h=>["span","host",h])];
+ (function go(t,k){if(k===cut.length){box.append(safe(t));return}const[tag,cls,p]=cut[k],i=p?t.indexOf(p):-1;if(i<0)return go(t,k+1);go(t.slice(0,i),k+1);box.append(el(tag,cls,safe(p)));go(t.slice(i+p.length),k)})(text,0)}
+function evidence(h,box){
+ const ev=h.evidence.filter(e=>!e.link),ln=h.evidence.filter(e=>e.link);box.replaceChildren();box.hidden=false;
+ if(ev.length){box.className="note bad";box.append(el("b","","This carries text the agent read"));for(const e of ev){const d=el("div");d.append(el("mark","",safe(e.piece.length>120?e.piece.slice(0,120)+"…":e.piece))," came from "+safe(e.source)+(e.how?", "+e.how:""));box.append(d)}}
+ else if(ln.length){box.className="note link";box.append(el("b","","This address was inside something the agent read"),el("div","","It appears word for word in the result of "+safe(ln[0].source)+". Following a link you own is normal; check that you recognise it."))}
+ else if(h.leak){box.className="note";box.append(el("b","",h.checked?"No match with anything the agent has read":"Could not compare with everything the agent read"),el("div","","It may still be disguised. Check that the address and its contents make sense for what you asked."))}
+ else box.hidden=true}
+function card(h,sv){
+ const c=el("section","hold"),bar=el("div","bar"),i=el("i"),n=el("div","in");bar.append(i);
+ const to=h.to.map(safe).join(", ");
+ n.append(el("h3","",h.leak&&h.to.length?"Let the agent contact "+to+"?":"Let the agent run "+safe(h.tool)+"?"),el("p","by","Tool "+safe(h.tool)+(sv.name?" on server "+safe(sv.name):"")+". "+(h.leak?"The agent has already read private data, and this request could carry it out.":safe(h.why))));
+ const note=el("div","note"),dl=el("dl"),row=el("div","row"),left=el("div","left");n.append(note,dl,row,left);c.append(bar,n);
+ const deny=el("button","deny","Deny"),once=el("button","","Run once"),keep=el("button","","Allow "+to+" for this chat");
+ const go=(b)=>{for(const x of row.children)x.disabled=true;act("/decide",{pid:sv.pid,id:h.id,...b})};
+ deny.onclick=()=>go({approve:false});once.onclick=()=>go({approve:true});keep.onclick=()=>go({approve:true,remember:true});row.append(deny,once,keep);
+ once.disabled=keep.disabled=true;setTimeout(()=>{once.disabled=keep.disabled=false},700); // a click meant for something else must not approve this
+ let sig="";
+ return{c,update(h){i.style.width=100*h.leftMs/h.totalMs+"%";left.textContent="Denied automatically in "+Math.ceil(h.leftMs/1000)+" s";
+  const s=JSON.stringify([h.evidence,h.checked]);if(s===sig)return;sig=s;
+  const hot=h.evidence.some(e=>!e.link);c.classList.toggle("bad",hot);evidence(h,note);keep.hidden=!(h.leak&&h.to.length===1&&!h.evidence.length&&h.checked);
+  dl.replaceChildren();const pieces=h.evidence.filter(e=>!e.link).map(e=>e.piece),es=Object.entries(h.args??{});if(!es.length)dl.hidden=true;
+  for(const[k,v]of es){const d=el("div"),dd=el("dd"),t=say(v)??"";rich(dd,t,pieces,h.to);d.append(el("dt","",safe(k)+(t.length>400?" ("+t.length.toLocaleString()+" characters, scroll to see all)":"")),dd);dl.append(d)}}}}
+const NAMES={passed:"Ran",approved:"You allowed",allowed:"Allowed",held:"Waited",denied:"You denied",expired:"Timed out",cancelled:"Withdrawn",blocked:"Blocked",reset:"New chat"};
 function draw(s){
- const m=$("mood");m.className=s.tainted?"hot":"";m.textContent=s.tainted?"Private data in session":"No private data yet";
- $("explain").textContent=s.tainted?"The agent has read private data through "+s.tainted+". From now on, "+(s.policy==="fuse"?"anything that could carry it out waits for you.":"only changes wait for you; this policy does not watch reads."):"Reads pass freely. Changes wait for you. Once the agent reads private data, requests to outside addresses will wait too.";
- const now=s.held.map(h=>h.id).join()+"|"+s.events.length;
- for(const h of s.held){const t=document.querySelector('[data-left="'+h.id+'"]');if(t)t.textContent="Denied automatically in "+Math.ceil(h.leftMs/1000)+" s"}
- document.title=(s.held.length?"("+s.held.length+") ":"")+"Blast Guard";if(now===sig)return;sig=now;
- const H=$("holds");H.replaceChildren();if(!s.held.length)H.append(el("div","empty","Nothing is waiting."));
- for(const h of s.held){const c=el("section","hold");c.append(el("h3","",h.tool),el("p","",h.why),el("pre","",show(h.args,2)));
-  const r=el("div","row"),d=el("button","deny","Deny"),a=el("button","","Run this once"),t=el("span","left","");t.dataset.left=h.id;d.onclick=()=>decide(h.id,false);a.onclick=()=>decide(h.id,true);r.append(d,a,t);c.append(r);H.append(c)}
- const L=$("log");L.replaceChildren();if(!s.events.length)L.append(el("li","","No calls yet."));
- for(const e of [...s.events].reverse()){const li=el("li"),b=el("div");const a=show(e.args);b.append(el("b","",e.tool),el("code","",a.length>240?a.slice(0,240)+"…":a));li.append(el("span","v "+e.verdict,e.verdict[0].toUpperCase()+e.verdict.slice(1)),b);L.append(li)}
+ state=s;const all=[s,...(s.peers??[])],taint=all.map(x=>x.tainted).find(Boolean),holds=all.flatMap(x=>x.held.map(h=>({sv:x,h:{...h,totalMs:x.timeoutMs},k:x.pid+":"+h.id})));
+ const m=$("mood");m.className=taint?"hot":"";m.textContent=taint?"Private data has been read":"No private data read yet";
+ document.title=(holds.length?"("+holds.length+") ":"")+"Blast Guard";
+ for(const[k,c]of cards)if(!holds.some(x=>x.k===k)){c.c.remove();cards.delete(k)}
+ for(const{sv,h,k}of holds){let c=cards.get(k);if(!c){c=card(h,sv);cards.set(k,c);$("holds").append(c.c);if(document.hidden&&"Notification"in window&&Notification.permission==="granted"){const n=new Notification("Your agent is waiting for you",{body:h.leak&&h.to.length?"It wants to contact "+safe(h.to.join(", ")):"It wants to run "+safe(h.tool),tag:k});n.onclick=()=>{window.focus();n.close()}}}c.update(h)}
+ $("empty").hidden=holds.length>0;$("calm").textContent="Nothing is waiting for you";
+ $("explain").textContent=taint?"The agent has read private data through "+safe(taint)+". "+(s.policy==="fuse"?"Requests that could carry it out will stop here first.":"This policy only stops changes, so a request could still carry it out."):"Reads run freely. Changes stop here first. Once the agent reads private data, requests to outside addresses will stop here too.";
+ const st=$("stopped"),bl=all.filter(x=>x.blocked);if(st.dataset.s!==String(bl.map(x=>x.pid))){st.dataset.s=String(bl.map(x=>x.pid));st.replaceChildren();for(const x of bl){const d=el("div","stopped"),b=el("button","quiet","Ask me again");d.append(el("span","","You refused several outside requests"+(x.name?" from "+safe(x.name):"")+", so further ones are blocked without asking."),b);b.onclick=()=>act("/resume",{pid:x.pid});st.append(d)}}
+ const ev=all.flatMap(x=>x.events.filter(e=>e.verdict!=="held"||!x.events.some(o=>o.hold===e.hold&&o!==e)).map(e=>({...e,sv:x.name,k:x.pid+":"+e.n}))).filter(e=>!only||e.verdict!=="passed").sort((a,b)=>a.at<b.at?1:a.at>b.at?-1:b.n-a.n).slice(0,200),sig=ev.map(e=>e.k).join()+only;
+ if(sig!==logSig){logSig=sig;const L=$("log");L.replaceChildren();if(!ev.length)L.append(el("li","more",only?"Nothing has needed you.":"No calls yet. They will appear here as the agent works."));
+  for(const e of ev){const li=el("li"),d=el("details"),q=el("summary"),w=el("div","what",safe(e.tool)),a=safe(JSON.stringify(e.args)??"");d.open=opened.has(e.k);d.ontoggle=()=>d.open?opened.add(e.k):opened.delete(e.k);w.append(el("span","",a==="{}"?"":a.slice(0,200)));q.append(el("span","v "+e.verdict,NAMES[e.verdict]??e.verdict),w,el("span","at",new Date(e.at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})));const o=el("div","more",(e.sv?safe(e.sv)+". ":"")+safe(e.why));o.append(el("code","",a.length>4000?a.slice(0,4000)+"…":a));d.append(q,o);li.append(d);L.append(li)}}
+ const ss=JSON.stringify(all.map(x=>[x.pid,x.name,x.tools.length,x.allowed]));
+ if(ss!==svSig){svSig=ss;const S=$("servers");S.replaceChildren();for(const x of all){const d=el("details","sv"),q=el("summary","",safe(x.name||"MCP server")+" "),ul=el("ul");q.append(el("small","",x.tools.length+(x.tools.length===1?" tool":" tools")));d.open=all.length===1&&x.tools.length<=12;
+  for(const t of x.tools){const li=el("li");li.title=safe(t.why);li.append(el("span","",safe(t.name)),el("span","",t.gate||t.problem?"always asks":t.leaks?"asks after private data":t.taints?"reads private data":"free"));ul.append(li)}
+  for(const a of x.allowed){const li=el("li");li.append(el("span","",safe(a.split(" ").slice(1).join(" "))),el("span","","allowed by you"));ul.append(li)}d.append(q,ul);S.append(d)}}
 }
-async function poll(once){try{const r=await api("/state");if(r.status===401)throw Error("This link is missing its key. Use the full address the guard printed.");draw(await r.json())}catch(e){const m=$("mood");m.className="off";m.textContent="Not connected";$("explain").textContent=e.message.startsWith("This link")?e.message:"The guarded session has ended, or the guard stopped.";$("holds").replaceChildren(el("div","empty","Nothing is waiting."));document.title="Blast Guard";sig=""}if(!once)setTimeout(poll,600)}
+$("filter").onclick=()=>{only=!only;$("filter").setAttribute("aria-pressed",only);$("filter").textContent=only?"Show everything":"Only what needed you";if(state)draw(state)};
+$("fresh").onclick=()=>{const b=$("fresh");if(Date.now()-sure<5000){sure=0;b.textContent="I started a new chat";act("/new-chat");return}sure=Date.now();b.textContent="Press again to confirm";setTimeout(()=>{if(sure)b.textContent="I started a new chat"},5000)};
+if("Notification"in window&&Notification.permission==="default"){$("notify").hidden=false;$("notify").onclick=async()=>{await Notification.requestPermission();$("notify").hidden=true}}
+let fails=0;
+async function poll(once){try{const r=await fetch("/state",{headers:{"x-guard-key":key}});if(r.status===401)throw Error("key");draw(await r.json());fails=0}
+ catch(e){if(e.message==="key"||++fails>1){const m=$("mood");m.className="off";m.textContent="Not connected";for(const c of cards.values())c.c.remove();cards.clear();$("empty").hidden=false;$("calm").textContent=e.message==="key"?"This link is missing its key":"This session has ended";$("explain").textContent=e.message==="key"?"Use the full address the guard printed.":"The agent's server stopped. A new page opens when something next needs you, if the guard runs with --open.";document.title="Blast Guard"}}
+ if(!once)setTimeout(poll,600)}
 poll();
 </script></body></html>

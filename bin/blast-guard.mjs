@@ -5,18 +5,23 @@ const HELP = `blast-guard: stop AI agents from leaking private data through "rea
 
   scan  <tools.json>                      check a saved tools/list result
   scan  [--lock file] -- <command...>     start an MCP server and check its tools (exit code 2 = exposed)
+  protect <config.json> [--write]         put the guard in front of every server in an MCP client's
+                                          configuration (shows the plan; --write applies it and
+                                          keeps a backup). --remote includes remote servers
+  unprotect <config.json> [--write]       take it out again
   guard [options] -- <command...>         run an MCP server behind the guard
+  guard [options] --url <https address>   the same for a remote server
+          --header "Name: value"  sent to the remote server (or set BLAST_GUARD_HEADERS to a JSON object)
+          --name <name>           what the approval page calls this server
           --policy fuse|tier              fuse (default) remembers private data; tier does not
-          --open                  open the approval console in your browser
+          --open                  open the approval page when something first waits for you
           --session <name>        share memory with other guards using the same name (use this
                                   when the agent has more than one MCP server)
           --timeout <seconds>             a held call is denied after this long (default 45)
           --lock <file>                   always ask for tools not matching this file
           --log <file>                    append decisions as JSON lines (arguments are hashed)
           --port <n>                      console port (default: a free one)
-  demo  [--live] [--script] [--model m]   attack a local agent with and without the guard
-
-On Windows, start npx servers with: cmd /c npx ...`;
+  demo  [--live] [--script] [--model m]   attack a local agent with and without the guard`;
 
 const [verb, ...rest] = process.argv.slice(2);
 const cut = rest.indexOf("--");
@@ -59,11 +64,23 @@ try {
     if (o.lock) { writeFileSync(o.lock, JSON.stringify(s.lock, null, 2) + "\n"); console.log(`\nLocked ${tools.length} tool definitions in ${o.lock}`); }
     process.exitCode = s.exposed ? 2 : 0;
   } else if (verb === "guard") {
-    const o = parse(["policy", "session", "timeout", "lock", "log", "port"], ["open"]);
-    if (!command.length) die("guard needs -- followed by a server command");
+    const o = parse(["policy", "session", "timeout", "lock", "log", "port", "name", "url", "header"], ["open"]);
+    if (!command.length === !o.url) die("guard needs -- followed by a server command, or --url");
+    let headers = {};
+    if (process.env.BLAST_GUARD_HEADERS) { try { headers = JSON.parse(process.env.BLAST_GUARD_HEADERS); } catch { die("BLAST_GUARD_HEADERS is not a JSON object"); } }
+    if (o.header) { const i = o.header.indexOf(":"); if (i < 1) die("--header must look like \"Name: value\""); headers[o.header.slice(0, i).trim()] = o.header.slice(i + 1).trim(); }
     if (o.policy && !["fuse", "tier"].includes(o.policy)) die("--policy must be fuse or tier");
     const { runProxy } = await import("../src/guard/proxy.mjs");
-    await runProxy(command, { policy: o.policy ?? "fuse", timeoutMs: num(o.timeout ?? 45, "timeout", 1, 86400) * 1000, lockFile: o.lock, logFile: o.log, session: o.session, open: o.open, port: num(o.port ?? 0, "port", 0, 65535) });
+    await runProxy(command, { policy: o.policy ?? "fuse", timeoutMs: num(o.timeout ?? 45, "timeout", 1, 86400) * 1000, lockFile: o.lock, logFile: o.log, session: o.session, open: o.open, name: o.name ?? "", url: o.url, headers, port: num(o.port ?? 0, "port", 0, 65535) });
+  } else if (verb === "protect" || verb === "unprotect") {
+    const o = parse([], ["write", "remote"]);
+    if (!o._[0]) die(`${verb} needs the path of your MCP client's configuration file`);
+    const { setup } = await import("../src/guard/setup.mjs");
+    const r = setup(o._[0], { undo: verb === "unprotect", write: o.write, remote: o.remote });
+    for (const x of r.rows) console.log(`  ${x.done ? "+" : "-"} ${x.name}: ${x.note}`);
+    if (!r.changed) console.log("Nothing to change.");
+    else if (r.backup) console.log(`\nSaved. The old file is ${r.backup}\nRestart your MCP client to use it.`);
+    else console.log("\nNothing was written. Run it again with --write to apply this.");
   } else if (verb === "demo") {
     const o = parse(["model"], ["live", "script"]);
     const { demo } = await import("../demo/demo.mjs");

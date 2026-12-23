@@ -9,7 +9,7 @@
   "engines": { "node": ">=20" },
   "description": "A computable measure of how much an attacker can still do after a human approves an agent's plan, across approval granularities.",
   "scripts": {
-    "test": "node --test test/reach.test.mjs test/agentdojo.test.mjs test/network.test.mjs test/network-experiments.test.mjs test/llm.test.mjs test/retier.test.mjs test/guard.test.mjs test/tour.test.mjs test/theory.test.mjs test/survey.test.mjs",
+    "test": "node --test test/reach.test.mjs test/agentdojo.test.mjs test/network.test.mjs test/network-experiments.test.mjs test/llm.test.mjs test/retier.test.mjs test/guard.test.mjs test/tour.test.mjs test/theory.test.mjs test/survey.test.mjs test/product.test.mjs",
     "agentdojo": "node src/agentdojo/run.mjs",
     "extract": "node src/agentdojo/extract.mjs ../_vendor/agentdojo",
     "bench": "node src/run.mjs",

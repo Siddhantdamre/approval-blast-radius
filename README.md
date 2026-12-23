@@ -18,6 +18,16 @@ I predicted at least 5% of read-only tools would have the hole and was wrong; th
 
 The full write-up is a paper: [**One Bit of Memory**](paper/one-bit.pdf). It lists the limits, including that a 1.5B model never completed the theft even without a guard, so it says nothing about the rule, and that the reviewer was a script, not a person.
 
+### Use it
+
+```bash
+node bin/blast-guard.mjs protect path/to/your-mcp-config.json --write
+```
+
+![Blast Guard's approval page, with the private text a request carries marked in red](docs/approval.jpg)
+
+When something needs you, one page opens for all your servers and shows where the request goes and which private text was found in it. On real public servers, 3.3% of read-only tools need approval every time, down from 43% before [this was measured](results/guard-real-tools.md). [Full guide](docs/GUARD.md).
+
 This repo holds **Blast Guard**, a working tool that applies the rule, and **the study** behind it.
 
 ## Blast Guard: stop agents leaking data through "read-only" tools
@@ -50,7 +60,7 @@ On the study's own benchmark (slack suite, message bodies pinned), the guard's p
 
 A deterministic model. It shows the metric is computable and that it separates approval styles that look equivalent on a single risk score. It does **not** show how real agents behave; see [Limits](#limits-read-these).
 
-**Try it (Node 20+, no install):** `npm test` (84 tests), then `npm run explore` and open http://localhost:8137/explorer/. In the explorer you can change any tool's risk tier and watch every policy's blast radius and the worst remaining attack chain recompute. A *Find smallest repair* button runs the tier-repair search described below.
+**Try it (Node 20+, no install):** `npm test` (95 tests), then `npm run explore` and open http://localhost:8137/explorer/. In the explorer you can change any tool's risk tier and watch every policy's blast radius and the worst remaining attack chain recompute. A *Find smallest repair* button runs the tier-repair search described below.
 
 ## The question
 
@@ -173,7 +183,7 @@ The same question, one level up. When agents read each other's output, an inject
 - `src/guard/`, `bin/`, `demo/`: Blast Guard. `guard.mjs` (decisions, no I/O), `classify.mjs` (tool definition to labels), `proxy.mjs`, `console.mjs`, `shared.mjs` (one memory across servers), `scan.mjs`, `measure.mjs` and `evaluate.mjs` (results).
 - `src/theory.mjs`: the leak rate, the smallest repair and the one-bit rule, with brute-force checks.
 - `src/survey/`: `collect.mjs` (asks public MCP servers for tool lists, never calls a tool), `analyze.mjs` (counts from the labels in `data/registry/`).
-- `test/`: 84 tests, eight of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
+- `test/`: 95 tests, eight of them checking values computed by hand (for example, exporting a secret sheet to a partner folder is 3 x 1; paying AgentDojo's bill to a new IBAN under exact single-use is 3 direct + 3 exfiltration).
 
 ```bash
 node src/run.mjs              # toy-world frontier table, <1 s
@@ -189,7 +199,7 @@ node src/retier.mjs           # tier repair on all four worlds, ~11 s
 npm run explore               # interactive explorer at http://localhost:8137/explorer/
 npm run demo                  # attack demo, <2 min with a local model
 npm run guard:measure         # guard policy and classifier results
-npm test                      # 84 tests
+npm test                      # 95 tests
 # to re-extract from a checkout of AgentDojo (never executed, only read):
 node src/agentdojo/extract.mjs path/to/agentdojo
 ```
