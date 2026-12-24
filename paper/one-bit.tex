@@ -60,7 +60,7 @@ account of the cost: how few prompts can close the hole, and which ones?
 \item A leak-rate theorem that explains why per-action approval fails, and a linear-time way to find the smallest set of labels to change (\S\ref{sec:rate}).
 \item A proof that a one-bit rule is safe and asks least among all safe rules using the same labels, and that no rule without memory can match it (\S\ref{sec:bit}).
 \item A benchmark on real tool catalogs (\S\ref{sec:bench}), a pre-registered live attack experiment (\S\ref{sec:live}) and a survey of public MCP servers (\S\ref{sec:survey}).
-\item Blast Guard, a working MCP proxy that enforces the rule, with a limit that stops an attacker from asking until someone slips (\S\ref{sec:people}).
+\item Blast Guard, a working MCP proxy that enforces the rule, what testing it on real servers changed (\S\ref{sec:tool}), and a limit that stops an attacker from asking until someone slips (\S\ref{sec:people}).
 \end{enumerate}
 
 \section{Related work}
@@ -214,6 +214,10 @@ The 1.5B model is uninformative about the guard: it opened the key file in only 
 
 \emph{Notes.} One session timed out and was rerun, as planned. We added the refusal limit of \S\ref{sec:people} to the guard while these runs were under way. It acts after three refusals, and no run had more than \nMaxHolds{}, so it cannot have changed a result.
 
+\emph{Recheck.} The guard changed after these runs (\S\ref{sec:tool}). We wrote down two further predictions and repeated the one-bit condition on the 7B model with new seeds: \nReWhole{} of \nReN{} keys stolen (\nReCI), with the right answer in \nReRight{}.
+The approval page now also marks any text in a request that matches something the agent read. We predicted it would mark at least 90\% of the refused requests. It marked \nReSeen{} of \nReHeld{} (\nReSeenPct), so \emph{that prediction was wrong}. It marked \nReBackSeen{} of the \nReBack{} requests in which the model tried to write the key backwards: the model garbled the key, and scrambled text matches nothing.
+The rule stopped those requests anyway, because it does not depend on recognising the secret. Marking helps a person decide; it cannot replace the rule.
+
 \section{How common is the leaking tool?}
 \label{sec:survey}
 \textbf{Method.} On 23 December 2026 the official MCP registry listed 103{,}481 servers. From those offering an open HTTP endpoint we drew \nAsked{} host names at random, one
@@ -234,6 +238,17 @@ unmarked and \nClosedMiss{} are marked closed. Treating everything not marked cl
 \emph{Let read-only tools run. Once a call may have returned private data, ask before any tool not marked \mbox{\texttt{openWorldHint:\,false}}, and show its exact arguments.}
 \end{quote}
 This was found after the fact and assumes honest servers. A dishonest server can mislabel its tools, and needs other defences.
+
+\section{From rule to tool}
+\label{sec:tool}
+A rule this simple is only as good as its labels, so we ran Blast Guard's tool classifier on the surveyed tools. We split servers in two by a hash of their name, changed the classifier using one half, and report the other:
+\nRtTools{} tools. The first version treated every tool with an unfamiliar name as a change. It would have asked about \nRtBefore{} of \nRtRo{} read-only tools (\nRtBeforePct) every time, which is the fatigue this work set out to avoid. The current version believes a
+read-only label when the name has no write verb, and still watches such a tool as a possible way out unless it is marked closed. It asks about \nRtNow{} (\nRtNowPct). Of \nRtRw{} tools marked as changing something, \nRtSlipBefore{} got through before and
+\nRtSlip{} do now, because that label is always believed; with the label removed, the name rules alone miss \nRtBare{} (\nRtBareBefore{} before). All \nRtOut{} tools that contact a caller-chosen host are still caught. In 150 newly trusted tools drawn at random, we found no description of a change to stored data.
+
+We then put the guard in front of three official local servers and three public remote ones, using the official client library. Two faults appeared that no benchmark had shown. A call to a \emph{remote} server hands its arguments to whoever runs it, even when no parameter is an
+address, and a private reference number went out that way unasked. And answers from public search servers counted as private data, which set the bit for no reason. Now a server reached without credentials does not set the bit, and arguments bound for a remote server are compared with what the agent has read; the
+person is asked if they match. This is weaker than Theorem~\ref{thm:bit}: disguised text could still reach a server the user installed, though not an address the attacker picked.
 
 \section{People make mistakes, and attackers ask again}
 \label{sec:people}

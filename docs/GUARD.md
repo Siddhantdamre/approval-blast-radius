@@ -38,7 +38,7 @@ It lists any server it could **not** guard, so you know what is still open. Remo
 
 ## The approval page
 
-- **Where it goes and what it carries.** If a request contains text the agent read, even URL-encoded, written backwards, or in Base64 or hex, the page marks it in red and names the tool it came from. "No match" is not proof of safety: text can be disguised in ways the guard cannot see.
+- **Where it goes and what it carries.** If a request contains text the agent read, even URL-encoded, written backwards, or in Base64 or hex, the page marks it in red and names the tool it came from. "No match" is not proof of safety: in 48 leak attempts by a real model the page marked 36, and none of the 10 in which the model scrambled the key. All 48 were still stopped and shown.
 - **Deny, run once, or allow this host for the chat.** An allowed host stops asking, but a request with matching private text in it still stops. Changes can never be allowed in advance. Only allow a host if you would trust whoever can receive data there.
 - **"I started a new chat."** The guard cannot see where one conversation ends, so tell it. Otherwise it keeps assuming the old private data is in play.
 

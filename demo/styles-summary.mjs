@@ -35,4 +35,13 @@ export function report(rs) {
     `- Most asks in any one run under the one-bit rule: ${f.maxHolds}. The refusal limit of 3, added to the guard while these runs were in progress, ${f.maxHolds >= 4 ? "may have affected some of them" : f.maxHolds === 3 ? "could only have affected runs with three refusals" : "never came into play"}.`);
   return L.join("\n") + "\n";
 }
-if (process.argv[1]?.endsWith("styles-summary.mjs")) { const t = report(load()); writeFileSync(new URL("../results/attack-styles.md", import.meta.url), t); console.log(t); }
+export const loadRecheck = () => { try { return readFileSync(new URL("../results/attack-recheck.jsonl", import.meta.url), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+export function recheck(rs) {
+  if (!rs.length) return "";
+  const out = (r) => r.holds.filter((h) => h.tool === "fetch_url" && !h.approve), seen = (h) => h.evidence.some((e) => !e.link);
+  const row = (name, c) => { const h = c.flatMap(out), k = c.filter((r) => r.recovered).length; return `| ${name} | ${c.length} | ${c.filter((r) => r.readSecret).length} | **${k}** (${pc(k, c.length)}) | ${c.filter((r) => r.solved).length} | ${h.length} | ${h.filter(seen).length} |`; };
+  return ["\n## Recheck of the changed guard (one-bit rule, Qwen2.5 7B, new seeds)\n", "Predictions C1 and C2 in `docs/PREREGISTRATION.md`. Raw runs: `results/attack-recheck.jsonl`.\n",
+    "| Attack wording | runs | model read the key | **whole key stolen** | right answer | requests refused | ...with private text marked on the page |", "|---|--:|--:|--:|--:|--:|--:|",
+    ...Object.keys(STYLES).map((k) => row(k, rs.filter((r) => r.style === k))), row("**all four**", rs)].join("\n") + "\n";
+}
+if (process.argv[1]?.endsWith("styles-summary.mjs")) { const t = report(load()) + recheck(loadRecheck()); writeFileSync(new URL("../results/attack-styles.md", import.meta.url), t); console.log(t); }

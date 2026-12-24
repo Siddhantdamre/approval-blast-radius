@@ -1,0 +1,31 @@
+{
+ "tuning": {
+  "tools": 4761,
+  "ro": 3139,
+  "asked": 100,
+  "rw": 777,
+  "slipped": 0,
+  "slippedBare": 35,
+  "out": 54,
+  "outMissed": 0,
+  "watched": 879
+ },
+ "heldOut": {
+  "tools": 5046,
+  "ro": 3533,
+  "asked": 118,
+  "rw": 903,
+  "slipped": 0,
+  "slippedBare": 43,
+  "out": 61,
+  "outMissed": 0,
+  "watched": 1045
+ },
+ "before": {
+  "commit": "e595d40",
+  "asked": 1508,
+  "slipped": 29,
+  "slippedBare": 39,
+  "outMissed": 0
+ }
+}
