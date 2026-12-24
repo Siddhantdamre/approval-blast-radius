@@ -11,7 +11,7 @@ export function readConfig(file) {
   let j;
   try { j = JSON.parse(readFileSync(file, "utf8").replace(/^\ufeff/, "")); } catch (e) { throw new Error(e.code === "ENOENT" ? `${file} does not exist` : `${file} is not plain JSON (comments are not supported): ${e.message}`); }
   const key = ["mcpServers", "servers"].find((k) => j?.[k] && typeof j[k] === "object" && !Array.isArray(j[k]));
-  if (!key) throw new Error(`${file} has no "mcpServers" or "servers" section`);
+  if (!key) throw new Error(`${file} lists no MCP servers, so there is nothing to protect. Servers added as connectors or plugins are kept elsewhere, and the guard cannot reach them`);
   return { j, key };
 }
 

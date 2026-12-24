@@ -26,7 +26,7 @@ function forms(s) {
     if (/^(?:[0-9a-f]{2}){6,}$/i.test(m[0])) { const h = Buffer.from(m[0], "hex").toString("utf8"); if (printable(h)) out.push({ how: "hex", text: h, shown: m[0] }); }
     const b = Buffer.from(m[0], "base64").toString("utf8"); if (printable(b)) out.push({ how: "Base64", text: b, shown: m[0] });
   }
-  out.push({ how: "written backwards", text: [...d].reverse().join("") });
+  out.push({ how: "written backwards", text: [...d].reverse().join(""), flip: true });
   return out;
 }
 
@@ -70,7 +70,7 @@ export class Memory {
             if (!hit.has(t.slice(i, i + N))) continue;
             let j = i + N; while (j < t.length && hay.includes(t.slice(i, j + 1))) j++;
             const x = t.slice(i, j);
-            if (telling(x)) found.push({ source, piece: f.back ? f.text.slice(at[i], at[j - 1] + 1) : f.shown ?? f.text.slice(at[i], at[j - 1] + 1), how: f.how, link: false });
+            if (telling(x)) found.push({ source, piece: f.back ? f.text.slice(at[i], at[j - 1] + 1) : f.shown ?? f.text.slice(at[i], at[j - 1] + 1), how: f.how, link: false, ...(f.flip && { shown: [...f.text.slice(at[i], at[j - 1] + 1)].reverse().join("") }) });
             i = j - 1;
           }
         }

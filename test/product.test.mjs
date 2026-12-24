@@ -29,6 +29,7 @@ test("evidence: finds copied, spaced, URL-encoded, reversed, Base64 and hex text
   assert.equal(m.find({ q: "sk Live 7F3A q9ZZ 0042" })[0].source, "read_file");
   assert.equal(how({ q: [...KEY].map((c) => "%" + c.charCodeAt(0).toString(16)).join("") }), "URL-encoded");
   assert.equal(how(url([...KEY].reverse().join(""))), "written backwards");
+  assert.equal(m.find(url([...KEY].reverse().join("")))[0].shown, [...KEY].reverse().join(""), "the page marks the text as it stands in the request");
   assert.equal(how(url(Buffer.from(KEY).toString("base64"))), "Base64");
   assert.equal(how(url(Buffer.from(KEY).toString("hex"))), "hex");
   assert.equal(m.find(url(KEY.slice(0, 11))).length, 1);

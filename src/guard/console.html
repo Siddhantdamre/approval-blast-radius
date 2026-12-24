@@ -70,7 +70,7 @@ function card(h,sv){
  return{c,update(h){i.style.width=100*h.leftMs/h.totalMs+"%";left.textContent="Denied automatically in "+Math.ceil(h.leftMs/1000)+" s";
   const s=JSON.stringify([h.evidence,h.checked]);if(s===sig)return;sig=s;
   const hot=h.evidence.some(e=>!e.link);c.classList.toggle("bad",hot);evidence(h,note);keep.hidden=!(h.leak&&h.to.length===1&&!h.evidence.length&&h.checked);
-  dl.replaceChildren();const pieces=h.evidence.filter(e=>!e.link).map(e=>e.piece),es=Object.entries(h.args??{});if(!es.length)dl.hidden=true;
+  dl.replaceChildren();const pieces=h.evidence.filter(e=>!e.link).map(e=>e.shown??e.piece),es=Object.entries(h.args??{});if(!es.length)dl.hidden=true;
   for(const[k,v]of es){const d=el("div"),dd=el("dd"),t=say(v)??"";rich(dd,t,pieces,h.to);d.append(el("dt","",safe(k)+(t.length>400?" ("+t.length.toLocaleString()+" characters, scroll to see all)":"")),dd);dl.append(d)}}}}
 const NAMES={passed:"Ran",approved:"You allowed",allowed:"Allowed",held:"Waited",denied:"You denied",expired:"Timed out",cancelled:"Withdrawn",blocked:"Blocked",reset:"New chat"};
 function draw(s){
